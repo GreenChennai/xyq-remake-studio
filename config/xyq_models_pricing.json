@@ -1,0 +1,503 @@
+{
+  "schema_version": "2.0.0",
+  "source": "www.xiaoyunque.com",
+  "synced_at": "2026-12-28T17:36:01Z",
+  "resolution_multipliers": {
+    "image": {
+      "1K": 1.0,
+      "2K": 1.0,
+      "3K": 1.0,
+      "4K": 2.0
+    },
+    "video": {
+      "480P": 0.7,
+      "720P": 1.0,
+      "1080P": 1.5,
+      "4K": 2.5
+    }
+  },
+  "image_models": [
+    {
+      "id": "seedream-4.0-aesthetic",
+      "name": "Seedream 4.0 美感版",
+      "aliases": ["4.0美感版", "4.0 美感版", "seedream4.0", "sd4.0"],
+      "credits_per_image": 1,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K", "4K"],
+      "tags": ["cheapest", "NEW"],
+      "description": "图像画质美感提升，单张仅需 1 积分（最便宜，适合测试与批量抽卡）",
+      "verified_live": true
+    },
+    {
+      "id": "anycook-cinema",
+      "name": "Anycook影视版",
+      "aliases": ["anycook影视", "影视版"],
+      "credits_per_image": 1,
+      "default_resolution": "3K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K", "3K"],
+      "tags": ["cheapest", "drama"],
+      "description": "专为剧情打造，角色逼真，影视质感（1 积分/张）",
+      "verified_live": true
+    },
+    {
+      "id": "anycook-standard",
+      "name": "Anycook标准版",
+      "aliases": ["anycook标准", "标准版"],
+      "credits_per_image": 1,
+      "default_resolution": "3K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K", "3K"],
+      "tags": ["cheapest"],
+      "description": "整合影视化风格与人像编辑能力（1 积分/张）",
+      "verified_live": true
+    },
+    {
+      "id": "seedream-5.0-flash",
+      "name": "Seedream 5.0 Flash",
+      "aliases": ["5.0 Flash", "sd5.0 flash"],
+      "credits_per_image": 3,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K", "4K"],
+      "tags": ["NEW", "fast"],
+      "description": "轻量化版 Seedream 5.0 Pro，更快更便宜",
+      "verified_live": true
+    },
+    {
+      "id": "seedream-5.0-lite",
+      "name": "Seedream 5.0 Lite",
+      "aliases": ["5.0 Lite", "5.0"],
+      "credits_per_image": 3,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K", "4K"],
+      "tags": ["balanced"],
+      "description": "指令响应更精准，生成效果更智能",
+      "verified_live": true
+    },
+    {
+      "id": "seedream-4.5",
+      "name": "Seedream 4.5",
+      "aliases": ["4.5", "sd4.5"],
+      "credits_per_image": 3,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K", "4K"],
+      "tags": ["consistency"],
+      "description": "强化一致性、风格与图文响应",
+      "verified_live": true
+    },
+    {
+      "id": "image-2.5-pro",
+      "name": "图片模型 2.5 Pro",
+      "aliases": ["2.5 Pro", "图片 2.5 Pro"],
+      "credits_per_image": 3,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K", "4K"],
+      "tags": ["balanced"],
+      "description": "Beta，精准生成与编辑，高质感图片创作",
+      "verified_live": true
+    },
+    {
+      "id": "image-2.5-flash",
+      "name": "图片模型 2.5 Flash",
+      "aliases": ["2.5 Flash", "图片 2.5", "SD2.5 Flash"],
+      "credits_per_image": 2,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K", "4K"],
+      "tags": ["fast"],
+      "description": "Beta，高速高质生成，通用图像生成首选",
+      "verified_live": false
+    },
+    {
+      "id": "image-m-2.0",
+      "name": "图片模型 M-2.0",
+      "aliases": ["M-2.0"],
+      "credits_per_image": 3,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["1K", "2K"],
+      "tags": ["poster"],
+      "description": "Beta，多图融合与海报排版，1K～2K",
+      "verified_live": true
+    },
+    {
+      "id": "anycook-creative",
+      "name": "Anycook创意版",
+      "aliases": ["anycook创意"],
+      "credits_per_image": 3,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K"],
+      "tags": ["creative"],
+      "description": "专注创意风格化，具备趣味生活感表达能力",
+      "verified_live": true
+    },
+    {
+      "id": "image-2.0",
+      "name": "图片模型 2.0",
+      "aliases": ["图片2.0"],
+      "credits_per_image": 5,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K", "4K"],
+      "tags": ["NEW"],
+      "description": "Beta，高质量图片生成与编辑",
+      "verified_live": true
+    },
+    {
+      "id": "seedream-5.5",
+      "name": "Seedream 5.5",
+      "aliases": ["5.5", "sd5.5"],
+      "credits_per_image": 6,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K", "4K"],
+      "tags": ["NEW", "transparent"],
+      "description": "真实感与多轮编辑一致性提升，支持原生透明背景",
+      "verified_live": true
+    },
+    {
+      "id": "seedream-5.0-pro",
+      "name": "Seedream 5.0 Pro",
+      "aliases": ["5.0 Pro", "sd5.0 pro"],
+      "credits_per_image": 8,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K", "4K"],
+      "tags": ["NEW", "pro"],
+      "description": "商业设计、影视、高密度图文等场景效果全面提升",
+      "verified_live": true
+    },
+    {
+      "id": "image-2.6-pro",
+      "name": "图片模型 2.6 Pro",
+      "aliases": ["2.6 Pro", "图片 2.6 Pro"],
+      "credits_per_image": 11,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["1K", "2K", "4K"],
+      "tags": ["NEW", "pro"],
+      "description": "Beta，专业可控，1K～4K",
+      "verified_live": true
+    },
+    {
+      "id": "image-2.6-flash",
+      "name": "图片模型 2.6 Flash",
+      "aliases": ["2.6 Flash"],
+      "credits_per_image": 11,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["1K", "2K", "4K"],
+      "tags": ["NEW", "fast"],
+      "description": "Beta，高速高质，1K～4K",
+      "verified_live": true
+    },
+    {
+      "id": "image-n-3.0",
+      "name": "图片模型 N-3.0",
+      "aliases": ["N-3.0"],
+      "credits_per_image": 13,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K"],
+      "tags": ["NEW"],
+      "description": "Beta，效果全面提升",
+      "verified_live": true
+    },
+    {
+      "id": "image-n-2.1",
+      "name": "图片模型 N-2.1",
+      "aliases": ["N-2.1"],
+      "credits_per_image": 13,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K"],
+      "tags": ["NEW", "consistency"],
+      "description": "Beta，视觉质量、提示遵循度与角色一致性显著改进",
+      "verified_live": true
+    },
+    {
+      "id": "image-n-pro",
+      "name": "图片模型 N-Pro",
+      "aliases": ["N-Pro"],
+      "credits_per_image": 13,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K"],
+      "tags": ["pro"],
+      "description": "Beta，专业级视觉创作，精准呈现文字与复杂信息",
+      "verified_live": false
+    },
+    {
+      "id": "flagship-v2-flash",
+      "name": "旗舰生图模型 V2-Flash",
+      "aliases": ["V2-Flash"],
+      "credits_per_image": 16,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K"],
+      "tags": ["flagship"],
+      "description": "精准指令推理，速度更快",
+      "verified_live": true
+    },
+    {
+      "id": "qwen-image-3.0-pro",
+      "name": "Qwen Image 3.0 Pro",
+      "aliases": ["Qwen 3.0 Pro", "Qwen Image 3.0"],
+      "credits_per_image": 18,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K"],
+      "tags": ["NEW", "typography"],
+      "description": "支持图中图密集信息排版与 12 国语言多字体原生渲染",
+      "verified_live": true
+    },
+    {
+      "id": "aesthetic-v8.2",
+      "name": "图片美学模型 V8.2",
+      "aliases": ["V8.2"],
+      "credits_per_image": 28,
+      "default_resolution": "2K",
+      "supported_ratios": ["16:9", "9:16", "4:3", "3:4"],
+      "supported_resolutions": ["2K"],
+      "tags": ["NEW", "aesthetic"],
+      "description": "专注美学创作，生成高美感、艺术感图片",
+      "verified_live": true
+    }
+  ],
+  "video_models": [
+    {
+      "id": "seedance-1.0-fast",
+      "name": "Seedance 1.0 Fast",
+      "aliases": ["SD 1.0 Fast", "1.0 Fast"],
+      "credits_per_second": 2.0,
+      "reference_sample": "10秒 720P = 20 积分",
+      "default_resolution": "720P",
+      "supported_resolutions": ["480P", "720P", "1080P"],
+      "supported_modes": ["参考生成", "首尾帧"],
+      "tags": ["cheapest"],
+      "description": "支持文生视频和首帧生视频，生成速度快（2 积分/秒）",
+      "verified_live": true
+    },
+    {
+      "id": "seedance-2.0-mini-trial",
+      "name": "Seedance 2.0 Mini 体验版",
+      "aliases": ["2.0 Mini 体验版"],
+      "credits_per_second": 4.0,
+      "reference_sample": "官方限时低至 4 积分/秒",
+      "default_resolution": "720P",
+      "supported_resolutions": ["480P", "720P"],
+      "supported_modes": ["参考生成", "首尾帧"],
+      "tags": ["promo", "fast"],
+      "description": "快速出片首选，单秒限时低至 4 积分",
+      "verified_live": true
+    },
+    {
+      "id": "seedance-2.0-mini",
+      "name": "Seedance 2.0 Mini",
+      "aliases": ["SD 2.0 Mini", "2.0 Mini"],
+      "credits_per_second": 6.0,
+      "reference_sample": "10秒 720P = 60 积分",
+      "default_resolution": "720P",
+      "supported_resolutions": ["480P", "720P"],
+      "supported_modes": ["参考生成", "首尾帧"],
+      "tags": ["promo"],
+      "description": "轻量生成通道，积分消耗 6.7 折",
+      "verified_live": true
+    },
+    {
+      "id": "seedance-2.0-fast-vip",
+      "name": "Seedance 2.0 Fast VIP",
+      "aliases": ["SD 2.0 Fast VIP", "2.0 Fast VIP"],
+      "credits_per_second": 6.0,
+      "reference_sample": "10秒 720P = 60 积分",
+      "default_resolution": "720P",
+      "supported_resolutions": ["480P", "720P", "1080P"],
+      "supported_modes": ["参考生成", "视频编辑", "首尾帧"],
+      "tags": ["vip", "fast"],
+      "description": "极速推理，会员专属通道，积分消耗 5.5 折",
+      "verified_live": true
+    },
+    {
+      "id": "seedance-2.6-flash",
+      "name": "Seedance 2.6 Flash",
+      "aliases": ["SD 2.6 Flash", "2.6 Flash"],
+      "credits_per_second": 7.0,
+      "reference_sample": "10秒 720P = 70 积分",
+      "default_resolution": "720P",
+      "supported_resolutions": ["480P", "720P", "1080P"],
+      "supported_modes": ["参考生成", "视频编辑", "视频延长", "首尾帧"],
+      "tags": ["NEW", "fast"],
+      "description": "更强更快，新一代快速视频模型",
+      "verified_live": true
+    },
+    {
+      "id": "seedance-2.5-draft",
+      "name": "Seedance 2.5 Draft",
+      "aliases": ["SD 2.5 Draft", "2.5 Draft"],
+      "credits_per_second": 9.0,
+      "reference_sample": "10秒 480P 样片 = 90 积分",
+      "default_resolution": "480P",
+      "supported_resolutions": ["480P"],
+      "supported_modes": ["参考生成", "首尾帧"],
+      "tags": ["NEW", "draft"],
+      "description": "先生成 480p 样片预览效果，满意后可渲染高清成片（14天有效）",
+      "verified_live": true
+    },
+    {
+      "id": "seedance-2.0-vip",
+      "name": "Seedance 2.0 VIP",
+      "aliases": ["SD 2.0 VIP", "2.0 VIP"],
+      "credits_per_second": 14.0,
+      "reference_sample": "10秒 720P = 140 积分",
+      "default_resolution": "720P",
+      "supported_resolutions": ["480P", "720P", "1080P"],
+      "supported_modes": ["参考生成", "视频编辑", "视频延长", "首尾帧"],
+      "tags": ["vip", "multimodal"],
+      "description": "全模态能力，会员专属通道，音视文图均可参考",
+      "verified_live": true
+    },
+    {
+      "id": "happyhorse-1.1",
+      "name": "HappyHorse 1.1",
+      "aliases": ["HappyHorse"],
+      "credits_per_second": 14.0,
+      "reference_sample": "10秒 720P = 140 积分",
+      "default_resolution": "720P",
+      "supported_resolutions": ["720P", "1080P"],
+      "supported_modes": ["参考生成", "首尾帧"],
+      "tags": ["NEW", "multi-subject"],
+      "description": "多图参考，多主体效果好",
+      "verified_live": true
+    },
+    {
+      "id": "seedance-2.5-flash",
+      "name": "Seedance 2.5 Flash",
+      "aliases": ["SD 2.5 Flash", "2.5 Flash"],
+      "credits_per_second": 15.0,
+      "reference_sample": "10秒 720P = 150 积分",
+      "default_resolution": "720P",
+      "supported_resolutions": ["480P", "720P"],
+      "supported_modes": ["参考生成", "视频编辑", "首尾帧"],
+      "tags": ["NEW", "fast"],
+      "description": "极速低成本视频生成模型，最高 720P",
+      "verified_live": true
+    },
+    {
+      "id": "seedance-2.5",
+      "name": "Seedance 2.5",
+      "aliases": ["SD 2.5", "2.5"],
+      "credits_per_second": 20.0,
+      "reference_sample": "10秒 720P = 200 积分",
+      "default_resolution": "720P",
+      "supported_resolutions": ["480P", "720P", "1080P", "4K"],
+      "supported_modes": ["参考生成", "视频编辑", "视频延长", "首尾帧"],
+      "tags": ["flagship"],
+      "description": "720P 带参考视频消耗 5 折起",
+      "verified_live": true
+    },
+    {
+      "id": "seedance-2.6",
+      "name": "Seedance 2.6",
+      "aliases": ["SD 2.6", "2.6"],
+      "credits_per_second": 20.0,
+      "reference_sample": "估算约 20 积分/秒（720P）",
+      "default_resolution": "720P",
+      "supported_resolutions": ["480P", "720P", "1080P", "4K"],
+      "supported_modes": ["参考生成", "视频编辑", "视频延长", "首尾帧"],
+      "tags": ["NEW", "flagship"],
+      "description": "全新强大的全能视频模型",
+      "verified_live": false
+    },
+    {
+      "id": "happywan",
+      "name": "HappyWan",
+      "aliases": ["happywan"],
+      "credits_per_second": 12.0,
+      "reference_sample": "支持 2-45 秒长视频",
+      "default_resolution": "720P",
+      "supported_resolutions": ["720P", "1080P"],
+      "supported_modes": ["参考生成", "视频编辑", "视频延长", "首尾帧"],
+      "tags": ["NEW", "long-clip"],
+      "description": "支持文生、首尾帧、混合参考、整段编辑与原生延长，时长 2-45 秒",
+      "verified_live": false
+    },
+    {
+      "id": "yingling-4.0",
+      "name": "影灵4.0",
+      "aliases": ["影灵", "yingling"],
+      "credits_per_second": 14.0,
+      "reference_sample": "固定生成有声成片",
+      "default_resolution": "720P",
+      "supported_resolutions": ["720P", "1080P"],
+      "supported_modes": ["参考生成", "首尾帧"],
+      "tags": ["NEW", "native-audio"],
+      "description": "支持文生、首尾帧与全参考生视频，固定生成有声成片",
+      "verified_live": false
+    },
+    {
+      "id": "wan-3.0",
+      "name": "Wan 3.0",
+      "aliases": ["wan3.0"],
+      "credits_per_second": 12.0,
+      "reference_sample": "720P 标准估算",
+      "default_resolution": "720P",
+      "supported_resolutions": ["720P", "1080P"],
+      "supported_modes": ["参考生成", "视频编辑"],
+      "tags": ["NEW"],
+      "description": "支持文件和链接转视频，视频编辑响应较好",
+      "verified_live": false
+    }
+  ],
+  "audio_models": [
+    {
+      "id": "seed-audio-1.5",
+      "name": "Seed Audio 1.5",
+      "aliases": ["seed audio", "audio 1.5"],
+      "credits_per_generation": 5,
+      "supported_modes": ["多参考生成", "音频轨道拆分", "视频配音翻译"],
+      "supported_sample_rates": ["8kHz", "16kHz", "24kHz", "32kHz", "44.1kHz", "48kHz"],
+      "supported_formats": [".wav", ".mp3", ".pcm", ".ogg_opus"],
+      "tags": ["NEW"],
+      "description": "根据文字、图片、视频或参考音频生成对白、音效和配乐",
+      "verified_live": true
+    }
+  ],
+  "agent_modes": [
+    {
+      "id": "drama-agent",
+      "name": "短剧 Agent",
+      "description": "面向短剧/漫剧的一体化分镜、角色、图像与视频编排代理"
+    },
+    {
+      "id": "marketing-agent",
+      "name": "营销 Agent",
+      "description": "面向电商与品牌营销物料的创意生成代理"
+    },
+    {
+      "id": "interactive-drama-agent",
+      "name": "互动剧 Agent",
+      "description": "面向分支剧情与互动短剧的创作代理"
+    },
+    {
+      "id": "canvas",
+      "name": "画布",
+      "description": "无限画布多节点自由编排（支持图片/视频/音频节点与参考连线）"
+    },
+    {
+      "id": "viral-remake",
+      "name": "爆款复刻",
+      "description": "参考爆款短视频结构快速复刻"
+    },
+    {
+      "id": "creative-assistant",
+      "name": "创意助手",
+      "description": "通用对话式创意构思与素材生成助手"
+    }
+  ]
+}

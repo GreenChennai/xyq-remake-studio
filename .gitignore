@@ -1,0 +1,43 @@
+# Large third-party models, binaries & vendor repos (install separately)
+vendor/
+
+# Local production workspaces (user videos, character cards, voices, bridge token)
+workspace/
+
+# Build & packaging artifacts
+build/
+dist/
+*.exe
+*.spec
+
+# Accidental local Windows / PowerShell cache
+Microsoft/
+
+# Python & test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Local secrets & env files
+.env
+.env.*
+.bridge_token
+
+# Large media & model weights
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.mp3
+*.onnx
+*.safetensors
+*.7z
+*.zip
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

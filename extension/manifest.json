@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "小云雀 Bridge 中继",
+  "short_name": "XYQ Bridge",
+  "version": "2.0.0",
+  "description": "本地 Python Bridge 与网页版小云雀 (www.xiaoyunque.com) 的全功能受控中继扩展：支持多标签并发、模型与积分探测、任务监控、桌面通知，默认禁止视频生成。",
+  "permissions": [
+    "tabs",
+    "scripting",
+    "storage",
+    "alarms",
+    "downloads",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://www.xiaoyunque.com/*",
+    "https://xiaoyunque.com/*",
+    "https://*.byteimg.com/*",
+    "https://*.volces.com/*",
+    "https://*.ibytedtos.com/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "小云雀 Bridge 中继 v2.0",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.xiaoyunque.com/*",
+        "https://xiaoyunque.com/*"
+      ],
+      "js": [
+        "content_xyq.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
