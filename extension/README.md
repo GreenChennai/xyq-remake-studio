@@ -1,24 +1,19 @@
-# 小云雀 Bridge 中继 Chrome MV3 扩展
+# 小云雀 Bridge 中继扩展 v3.1
 
-本扩展配合本地 Python Bridge (`core/browser_bridge.py` + `python run.py bridge serve`) 使用，复用你本机已登录的 Chrome 会话，驱动网页版小云雀 (`www.xiaoyunque.com`) 的图片生成能力。
+本扩展是 `XYQ-Studio.exe`（纯后端 Go CLI）的唯一前端控制台与浏览器侧执行端，通过本地回环 `127.0.0.1:18765` 的 WebSocket (`/ws`) 与 REST API (`/api/*`) 与 Go 服务通信。
 
-## 3 步加载
+## 安装与启用
+1. 在 Edge 或 Chrome 打开扩展管理页，开启「开发人员模式」。
+2. 点击「加载解压缩的扩展」，选择本仓库下的 `extension/` 目录。
+3. （推荐）在扩展「详细信息」中开启「允许用户脚本 (Allow User Scripts)」，即可启用 Layer B 动态 JS 驱动热注入；即使未开启，Layer A (`scripts/xyq_selectors.json`) 选择器热重载仍完全生效。
+4. 启动纯后端服务：`.\dist\XYQ-Studio.exe serve`，将 `workspace/.bridge_token` 填入扩展弹窗保存并重连。
+5. 点击弹窗中的**「打开控制台（任务进度与双向设置）」**即可进入完整控制界面（`dashboard.html`）。
 
-1. 在 Chrome 地址栏打开 `chrome://extensions`，打开右上角「开发者模式」。
-2. 点击「加载已解压的扩展程序」，选择本项目下的 `extension/` 目录。
-3. 先在终端运行 `python run.py bridge token` 获取 32 位配对令牌（复制输出的令牌），然后点击浏览器工具栏中的「小云雀 Bridge 中继」图标，在弹窗中粘贴配对令牌并点击「保存并重连」。
-
-> 注意：弹窗中的端口默认是 `18765`，需与 `python run.py bridge serve` 启动的端口一致。请确认已打开并登录 `https://www.xiaoyunque.com/home` 标签页。
-
-## 使用前确认
-
-- 终端已启动 `python run.py bridge serve`（默认仅监听 `127.0.0.1:18765`）。
-- 弹窗顶部状态显示「已连接」，当前标签页为小云雀页面。
-- 如需确认页面结构，可运行 `python run.py bridge inspect`。
-
-## 安全红线（多重硬锁）
-
-- **彻底禁止视频生成**：Python Bridge、`background.js` 与 `content_xyq.js` 均硬拦截任何视频指令（`generate_video` / `submit_video` / `task_type=video` / 点击「视频偏好 / 生成视频」），返回错误码 `VIDEO_GENERATION_BLOCKED`。
-- **单会话生图预算**：默认最多 10 次生图请求（可在 `config.yaml` 的 `browser_bridge.max_image_requests_per_session` 调整），超限返回 `IMAGE_BUDGET_EXCEEDED`。
-- **仅本机回环 + 令牌鉴权**：Bridge 只监听 `127.0.0.1`，所有 WebSocket 与 HTTP 控制请求都必须携带配对令牌（`workspace/.bridge_token`）。
-- **全局紧急停止**：点击弹窗红色「紧急停止 (STOP)」按钮，或终端运行 `python run.py bridge stop`，会广播 `emergency_stop`、取消挂起指令并锁定后续调度。
+## 核心能力
+- **完整可视化控制台 (`dashboard.html`)**：
+  - **任务与窗口监控**：实时查看所有并发 Agent 独立窗口、粘性 `thread_id`、当前任务、建议拦截次数与后端运行日志，支持一键重置会话或关闭窗口。
+  - **双向同步设置中心**：网页端保存后自动写入本地 `config.json`；Agent 执行 `XYQ-Studio.exe config set ...` 修改设置时，控制台通过 `config_sync` 实时刷新同步。
+  - **热重载脚本在线编辑**：直接在浏览器内编辑 `scripts/xyq_selectors.json` 与 `scripts/xyq_driver.js` 并一键保存热重载到所有小云雀标签页。
+  - **快速任务派发与 DOM 体检**：支持直接下发 Agent 任务或执行 `inspect_dom` 排查页面元素。
+- **多 Agent 独立窗口隔离**：每个并发 `agent_id` 自动分配独立浏览器窗口，互不抢焦点、互不串台。
+- **Agent 模式纯执行器**：默认 `GLM 5.3`、主动清空技能芯片，仅保留画布与 FFmpeg。

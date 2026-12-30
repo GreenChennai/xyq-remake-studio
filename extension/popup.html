@@ -1,286 +1,186 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>小云雀 Bridge 中继 v2.0</title>
-  <style>
-    :root {
-      color-scheme: light;
-      --bg: #f4f6f9;
-      --card: #ffffff;
-      --border: #e2e6ee;
-      --text: #1b2028;
-      --muted: #64748b;
-      --primary: #2563eb;
-      --danger: #e11d48;
-      --ok: #16a34a;
-      --warn: #d97706;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      width: 390px;
-      max-height: 600px;
-      overflow-y: auto;
-      background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif;
-      font-size: 12px;
-    }
-    header {
-      padding: 10px 14px;
-      background: var(--card);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      position: sticky;
-      top: 0;
-      z-index: 10;
-    }
-    header h1 { font-size: 14px; margin: 0; display: flex; align-items: center; gap: 6px; }
-    .badge {
-      font-size: 10px;
-      padding: 1px 6px;
-      border-radius: 99px;
-      background: #eff6ff;
-      color: var(--primary);
-      font-weight: 600;
-    }
-    .status-line { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; display: inline-block; }
-    .dot.ok { background: var(--ok); }
-    .dot.warn { background: var(--warn); }
-    .dot.err { background: var(--danger); }
-    main { padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-    }
-    .card-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 8px;
-    }
-    .card h2 { font-size: 12px; margin: 0; color: var(--muted); font-weight: 600; }
-    .metrics {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-    }
-    .metric {
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 8px;
-      text-align: center;
-    }
-    .metric .num { font-size: 15px; font-weight: 700; color: var(--text); }
-    .metric .lbl { font-size: 10px; color: var(--muted); margin-top: 2px; }
-    .field { display: flex; flex-direction: column; gap: 3px; margin-bottom: 7px; }
-    .field:last-child { margin-bottom: 0; }
-    label { font-size: 11px; color: var(--muted); }
-    input, select {
-      height: 28px;
-      padding: 3px 8px;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      font-size: 12px;
-      outline: none;
-      background: #fff;
-    }
-    input:focus, select:focus { border-color: var(--primary); }
-    .row { display: flex; gap: 6px; align-items: center; }
-    .row .field { flex: 1; }
-    button {
-      border: none;
-      border-radius: 6px;
-      height: 28px;
-      padding: 0 10px;
-      font-size: 12px;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .btn-xs { height: 22px; padding: 0 7px; font-size: 11px; }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-ghost { background: #eef1f6; color: var(--text); }
-    .btn-ok { background: #dcfce7; color: #166534; }
-    .btn-danger-soft { background: #ffe4e6; color: #be123c; }
-    .btn-row { display: flex; gap: 6px; }
-    .btn-row button { flex: 1; }
-    .switch-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 11px;
-      color: var(--muted);
-      margin-top: 6px;
-    }
-    .tab-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      padding: 5px 6px;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      margin-bottom: 5px;
-      background: #fafbfc;
-    }
-    .tab-item.active { border-color: #93c5fd; background: #eff6ff; }
-    .tab-meta { min-width: 0; flex: 1; }
-    .tab-title {
-      font-size: 11px;
-      font-weight: 600;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .tab-url {
-      font-size: 10px;
-      color: var(--muted);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .drop-zone {
-      border: 1.5px dashed #cbd5e1;
-      border-radius: 6px;
-      padding: 10px;
-      text-align: center;
-      color: var(--muted);
-      background: #f8fafc;
-      cursor: pointer;
-      transition: border-color 0.15s, background 0.15s;
-    }
-    .drop-zone.dragover { border-color: var(--primary); background: #eff6ff; color: var(--primary); }
-    ul.tasks { list-style: none; margin: 0; padding: 0; max-height: 110px; overflow-y: auto; }
-    ul.tasks li {
-      font-size: 11px;
-      padding: 4px 0;
-      border-bottom: 1px dashed var(--border);
-      color: var(--muted);
-      word-break: break-all;
-    }
-    ul.tasks li:last-child { border-bottom: none; }
-    .task-active {
-      font-size: 11px;
-      padding: 4px 6px;
-      border-radius: 5px;
-      background: #fef3c7;
-      color: #92400e;
-      margin-bottom: 4px;
-    }
-    .stop-row { display: flex; gap: 6px; }
-    .stop-btn {
-      flex: 2;
-      height: 38px;
-      background: var(--danger);
-      color: #fff;
-      font-size: 13px;
-      font-weight: 700;
-    }
-    .resume-btn {
-      flex: 1;
-      height: 38px;
-      background: #16a34a;
-      color: #fff;
-      font-size: 12px;
-      font-weight: 600;
-    }
-    .toast { min-height: 15px; font-size: 11px; color: var(--ok); margin-top: 4px; }
-    .toast.err { color: var(--danger); }
-    .hint { font-size: 10px; color: var(--muted); line-height: 1.45; }
-  </style>
-</head>
-<body>
-  <header>
-    <h1>小云雀 Bridge <span class="badge">v2.0</span></h1>
-    <div class="status-line"><span id="wsDot" class="dot"></span><span id="wsText">检测中…</span></div>
-  </header>
-  <main>
-    <section class="card">
-      <div class="metrics">
-        <div class="metric">
-          <div class="num" id="creditNum">--</div>
-          <div class="lbl">积分余额</div>
-        </div>
-        <div class="metric">
-          <div class="num" id="tabCountNum">0</div>
-          <div class="lbl">小云雀标签</div>
-        </div>
-        <div class="metric">
-          <div class="num" id="activeCountNum">0</div>
-          <div class="lbl">运行中任务</div>
-        </div>
-      </div>
-      <div id="activeTasksBox" style="margin-top: 7px;"></div>
-    </section>
-
-    <section class="card">
-      <div class="card-head">
-        <h2>多标签控制与并发池</h2>
-        <div class="row">
-          <button id="refreshCreditsBtn" class="btn-ghost btn-xs">刷新积分</button>
-          <button id="newTabBtn" class="btn-primary btn-xs">+ 新建标签</button>
-        </div>
-      </div>
-      <div id="tabListBox"><div class="hint">暂无小云雀标签页</div></div>
-    </section>
-
-    <section class="card">
-      <div class="card-head">
-        <h2>快捷素材上传（直传当前标签页）</h2>
-      </div>
-      <div id="dropZone" class="drop-zone">拖拽图片到此处，或点击选择文件上传</div>
-      <input id="quickFileInput" type="file" accept="image/*" multiple style="display:none">
-    </section>
-
-    <section class="card">
-      <div class="card-head">
-        <h2>本地 Bridge 连接配置</h2>
-      </div>
-      <div class="row">
-        <div class="field" style="max-width: 90px;">
-          <label for="portInput">端口</label>
-          <input id="portInput" type="number" min="1" max="65535" placeholder="18765">
-        </div>
-        <div class="field">
-          <label for="tokenInput">配对令牌（32 位）</label>
-          <input id="tokenInput" type="password" placeholder="粘贴 bridge token 输出">
-        </div>
-      </div>
-      <div class="btn-row">
-        <button id="saveBtn" class="btn-primary">保存并重连</button>
-        <button id="reconnectBtn" class="btn-ghost">立即重连</button>
-      </div>
-      <div class="switch-row">
-        <span>任务开始/完成/失败桌面通知</span>
-        <input id="notifyToggle" type="checkbox" checked style="height:auto;width:auto;">
-      </div>
-      <div id="toast" class="toast"></div>
-    </section>
-
-    <section class="card">
-      <div class="card-head">
-        <h2>最近任务日志</h2>
-        <span id="videoLockBadge" class="badge" style="background:#ffe4e6;color:#be123c;">视频已硬锁</span>
-      </div>
-      <ul class="tasks" id="taskList">
-        <li>暂无任务</li>
-      </ul>
-    </section>
-
-    <div class="stop-row">
-      <button id="stopBtn" class="stop-btn" type="button">紧急停止 (STOP)</button>
-      <button id="resumeBtn" class="resume-btn" type="button">恢复运行</button>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>小云雀 Bridge 中继 v3.1</title>
+    <style>
+      :root {
+        --bg: #faf7f2;
+        --surface: #ffffff;
+        --border: #e6dfd5;
+        --text: #221f1c;
+        --muted: #706a62;
+        --accent: #c96442;
+        --accent-hover: #b25233;
+        --ok: #3d7a5a;
+        --danger: #b83a3a;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        width: 348px;
+        background: var(--bg);
+        color: var(--text);
+        font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+        padding: 14px;
+      }
+      .hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 10px;
+      }
+      .title {
+        font-size: 14px;
+        font-weight: 700;
+      }
+      .pill {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+      }
+      .pill.ok {
+        color: var(--ok);
+        border-color: rgba(61, 122, 90, 0.35);
+      }
+      .pill.err {
+        color: var(--danger);
+        border-color: rgba(184, 58, 58, 0.35);
+      }
+      .hero-btn {
+        width: 100%;
+        margin-bottom: 10px;
+        padding: 9px 12px;
+        font-size: 13px;
+        font-weight: 700;
+        background: var(--accent);
+        border: 1px solid var(--accent);
+        color: #fff;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      .hero-btn:hover {
+        background: var(--accent-hover);
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 10px;
+      }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 3px 0;
+        font-size: 12px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      label {
+        display: block;
+        font-size: 11px;
+        color: var(--muted);
+        margin: 6px 0 3px;
+      }
+      input {
+        width: 100%;
+        padding: 6px 8px;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: var(--bg);
+        color: var(--text);
+        font-size: 12px;
+      }
+      .grid2 {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        gap: 8px;
+      }
+      .btns {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      button {
+        cursor: pointer;
+        border-radius: 7px;
+        border: 1px solid var(--border);
+        padding: 7px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--surface);
+        color: var(--text);
+      }
+      button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      button.primary:hover {
+        background: var(--accent-hover);
+      }
+      button.danger {
+        color: var(--danger);
+        border-color: rgba(184, 58, 58, 0.4);
+      }
+      .msg {
+        margin-top: 8px;
+        font-size: 11px;
+        color: var(--muted);
+        min-height: 16px;
+        word-break: break-all;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="hdr">
+      <div class="title">小云雀 Bridge 中继 v3.1</div>
+      <span id="state-pill" class="pill">检测中</span>
     </div>
-    <div class="hint">终端获取令牌：<code>python run.py bridge token</code> · 启动服务：<code>python run.py bridge serve</code></div>
-  </main>
-  <script src="popup.js"></script>
-</body>
+
+    <button id="btn-dashboard" class="hero-btn">打开控制台（任务进度与双向设置）</button>
+
+    <div class="card">
+      <div class="row"><span class="muted">当前推理模型</span><span id="agent-model">-</span></div>
+      <div class="row"><span class="muted">脚本版本</span><span id="script-ver">-</span></div>
+      <div class="row"><span class="muted">UserScripts 热注入</span><span id="us-ready">-</span></div>
+      <div class="row"><span class="muted">小云雀标签页</span><span id="tab-count">0</span></div>
+    </div>
+
+    <div class="card">
+      <div class="grid2">
+        <div>
+          <label for="host">本地 CLI 服务地址</label>
+          <input id="host" type="text" placeholder="127.0.0.1" />
+        </div>
+        <div>
+          <label for="port">端口</label>
+          <input id="port" type="text" inputmode="numeric" placeholder="18765" />
+        </div>
+      </div>
+      <label for="token">配对令牌 (workspace/.bridge_token)</label>
+      <input id="token" type="password" placeholder="粘贴本地 Go 服务令牌" />
+      <div class="btns">
+        <button id="btn-save" class="primary">保存并重连</button>
+        <button id="btn-reload">热重载脚本</button>
+      </div>
+      <div class="btns">
+        <button id="btn-stop" class="danger">紧急停止</button>
+        <button id="btn-refresh">刷新状态</button>
+      </div>
+      <div id="msg" class="msg"></div>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
 </html>

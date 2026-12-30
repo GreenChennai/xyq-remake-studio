@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>小云雀创作工作台 · 浏览器扩展控制台</title>
+    <link rel="stylesheet" href="dashboard.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div>
+          <div class="brand-title">小云雀创作工作台 · 扩展控制台</div>
+          <div class="brand-sub">XYQ-Studio.exe 纯后端 CLI 回环中继 · 实时双向同步</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="conn-pill" class="pill">检测中…</span>
+        <button id="btn-reload-scripts" class="btn">热重载脚本</button>
+        <button id="btn-stop-toggle" class="btn danger">紧急停止</button>
+        <button id="btn-theme" class="btn" title="切换明暗主题">深色模式</button>
+      </div>
+    </header>
+
+    <div class="shell">
+      <aside class="sidebar">
+        <nav class="nav" role="tablist">
+          <button class="nav-item active" data-tab="tasks" role="tab">任务与窗口监控</button>
+          <button class="nav-item" data-tab="settings" role="tab">双向同步设置</button>
+          <button class="nav-item" data-tab="scripts" role="tab">热重载脚本编辑</button>
+          <button class="nav-item" data-tab="quickrun" role="tab">快速任务派发</button>
+        </nav>
+
+        <section class="side-card">
+          <div class="side-card-title">后端连接配置</div>
+          <label class="field-label" for="conn-host">回环地址</label>
+          <input id="conn-host" class="input" type="text" placeholder="127.0.0.1" />
+          <label class="field-label" for="conn-port">端口</label>
+          <input id="conn-port" class="input" type="text" inputmode="numeric" placeholder="18765" />
+          <label class="field-label" for="conn-token">配对令牌</label>
+          <input id="conn-token" class="input" type="password" placeholder="workspace/.bridge_token" />
+          <button id="btn-conn-save" class="btn primary full">保存并重连</button>
+        </section>
+
+        <section class="side-card">
+          <div class="side-card-title">CLI 常用指令速查</div>
+          <div class="code-tip">XYQ-Studio.exe serve</div>
+          <div class="code-tip">XYQ-Studio.exe config get</div>
+          <div class="code-tip">XYQ-Studio.exe config set --agent-model "GLM 5.3"</div>
+          <div class="code-tip">XYQ-Studio.exe color-match --ref a.png --src b.png --out c.png</div>
+        </section>
+      </aside>
+
+      <main class="main">
+        <div id="toast" class="toast hidden" role="status"></div>
+
+        <!-- TAB 1: 任务与窗口监控 -->
+        <section id="tab-tasks" class="tab-panel active">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">后端连接</div>
+              <div id="kpi-conn" class="kpi-value">-</div>
+              <div id="kpi-ext-ver" class="kpi-sub">-</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">小云雀账号 / 积分</div>
+              <div id="kpi-credits" class="kpi-value">-</div>
+              <div id="kpi-login" class="kpi-sub">-</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">默认推理模型</div>
+              <div id="kpi-model" class="kpi-value">-</div>
+              <div id="kpi-policy" class="kpi-sub">纯执行器 · 禁技能</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">活跃 Agent 窗口</div>
+              <div id="kpi-agents" class="kpi-value">0</div>
+              <div id="kpi-script-ver" class="kpi-sub">脚本: -</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-hdr">
+              <div>
+                <h2 class="card-title">多 Agent 独立窗口与粘性会话进程</h2>
+                <div class="card-sub">不同 Agent ID 自动分配独立浏览器窗口；同一 Agent 连续复用粘性会话</div>
+              </div>
+              <button id="btn-refresh-now" class="btn">立即刷新</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Agent ID</th>
+                    <th>状态</th>
+                    <th>窗口 / 标签页</th>
+                    <th>粘性会话 (Thread)</th>
+                    <th>当前任务 / 最近任务</th>
+                    <th>完成 / 拦截建议</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="agents-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-hdr">
+              <div>
+                <h2 class="card-title">实时运行日志</h2>
+                <div class="card-sub">每 2.5 秒自动从本地 Go 后端同步最新事件</div>
+              </div>
+              <button id="btn-clear-logs" class="btn">清空日志</button>
+            </div>
+            <div id="logs-list" class="logs-box"></div>
+          </div>
+        </section>
+
+        <!-- TAB 2: 双向同步设置 -->
+        <section id="tab-settings" class="tab-panel">
+          <div class="card">
+            <div class="card-hdr">
+              <div>
+                <h2 class="card-title">双向同步设置中心</h2>
+                <div class="card-sub">
+                  此处修改会实时写入本地 <code>config.json</code>；Agent 通过
+                  <code>XYQ-Studio.exe config set</code> 修改后也会通过 WebSocket 自动刷新到此页。
+                </div>
+              </div>
+              <div class="hdr-btns">
+                <button id="btn-cfg-reload" class="btn">从后端重载</button>
+                <button id="btn-cfg-save" class="btn primary">保存并同步</button>
+              </div>
+            </div>
+
+            <div class="form-section">
+              <h3 class="sec-title">Agent 模式与模型默认项</h3>
+              <div class="form-grid-3">
+                <div>
+                  <label class="field-label" for="cfg-agent-model">小云雀推理模型</label>
+                  <input id="cfg-agent-model" class="input" type="text" placeholder="GLM 5.3" />
+                </div>
+                <div>
+                  <label class="field-label" for="cfg-image-model">默认图片模型</label>
+                  <input id="cfg-image-model" class="input" type="text" placeholder="Seedream 4.0 美感版" />
+                </div>
+                <div>
+                  <label class="field-label" for="cfg-video-model">默认视频模型</label>
+                  <input id="cfg-video-model" class="input" type="text" placeholder="Seedance 2.0 Fast VIP" />
+                </div>
+                <div>
+                  <label class="field-label" for="cfg-image-ratio">默认图片比例</label>
+                  <input id="cfg-image-ratio" class="input" type="text" placeholder="9:16" />
+                </div>
+                <div>
+                  <label class="field-label" for="cfg-image-res">默认图片清晰度</label>
+                  <input id="cfg-image-res" class="input" type="text" placeholder="2K" />
+                </div>
+                <div>
+                  <label class="field-label" for="cfg-video-ratio">默认视频比例</label>
+                  <input id="cfg-video-ratio" class="input" type="text" placeholder="9:16" />
+                </div>
+                <div>
+                  <label class="field-label" for="cfg-video-res">默认视频清晰度</label>
+                  <input id="cfg-video-res" class="input" type="text" placeholder="720P" />
+                </div>
+                <div>
+                  <label class="field-label" for="cfg-audio-model">默认音频模型</label>
+                  <input id="cfg-audio-model" class="input" type="text" placeholder="智能匹配模型" />
+                </div>
+                <div>
+                  <label class="field-label" for="cfg-mode">运行模式</label>
+                  <input id="cfg-mode" class="input" type="text" placeholder="Agent模式" />
+                </div>
+              </div>
+            </div>
+
+            <div class="form-section">
+              <h3 class="sec-title">纯执行器纪律与调度开关</h3>
+              <div class="toggle-grid">
+                <label class="toggle-item"><input id="cfg-disable-thinking" type="checkbox" /> 禁止小云雀 Agent 思考</label>
+                <label class="toggle-item"><input id="cfg-disallow-skills" type="checkbox" /> 禁止使用小云雀技能</label>
+                <label class="toggle-item"><input id="cfg-allow-canvas" type="checkbox" /> 允许使用画布</label>
+                <label class="toggle-item"><input id="cfg-allow-ffmpeg" type="checkbox" /> 允许使用 FFmpeg</label>
+                <label class="toggle-item"><input id="cfg-auto-reject" type="checkbox" /> 自动拒绝 Agent 建议</label>
+                <label class="toggle-item"><input id="cfg-sticky-agent" type="checkbox" /> 单任务粘性会话复用</label>
+                <label class="toggle-item"><input id="cfg-allow-video" type="checkbox" /> 允许视频生成</label>
+              </div>
+              <div class="form-grid-4">
+                <div>
+                  <label class="field-label" for="cfg-poll-interval">轮询间隔 (秒)</label>
+                  <input id="cfg-poll-interval" class="input" type="number" min="2" max="60" />
+                </div>
+                <div>
+                  <label class="field-label" for="cfg-task-timeout">单任务超时 (秒)</label>
+                  <input id="cfg-task-timeout" class="input" type="number" min="30" max="3600" />
+                </div>
+                <div>
+                  <label class="field-label" for="cfg-max-replies">最大自动拒绝次数</label>
+                  <input id="cfg-max-replies" class="input" type="number" min="1" max="20" />
+                </div>
+                <div>
+                  <label class="field-label" for="cfg-max-budget">单窗口最大生图预算</label>
+                  <input id="cfg-max-budget" class="input" type="number" min="1" max="500" />
+                </div>
+              </div>
+            </div>
+
+            <div class="form-section">
+              <h3 class="sec-title">本地路径与服务参数</h3>
+              <div class="form-grid-2">
+                <div>
+                  <label class="field-label" for="cfg-workspace-dir">工作区目录</label>
+                  <input id="cfg-workspace-dir" class="input" type="text" />
+                </div>
+                <div>
+                  <label class="field-label" for="cfg-scripts-dir">热重载脚本目录</label>
+                  <input id="cfg-scripts-dir" class="input" type="text" />
+                </div>
+                <div>
+                  <label class="field-label" for="cfg-ffmpeg-path">FFmpeg 路径</label>
+                  <input id="cfg-ffmpeg-path" class="input" type="text" />
+                </div>
+                <div>
+                  <label class="field-label" for="cfg-momentshift-path">MomentShift 路径</label>
+                  <input id="cfg-momentshift-path" class="input" type="text" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: 热重载脚本编辑 -->
+        <section id="tab-scripts" class="tab-panel">
+          <div class="card">
+            <div class="card-hdr">
+              <div>
+                <h2 class="card-title">热重载脚本在线编辑器</h2>
+                <div id="scripts-meta" class="card-sub">当前版本: -</div>
+              </div>
+              <div class="hdr-btns">
+                <button id="btn-scripts-load" class="btn">重新读取</button>
+                <button id="btn-scripts-save-sel" class="btn primary">保存 selectors 并热重载</button>
+                <button id="btn-scripts-save-drv" class="btn primary">保存 driver 并热重载</button>
+              </div>
+            </div>
+
+            <div class="editor-grid">
+              <div>
+                <label class="field-label" for="ed-selectors">scripts/xyq_selectors.json（Layer A 实时 DOM 选择器配置）</label>
+                <textarea id="ed-selectors" class="code-area" spellcheck="false"></textarea>
+              </div>
+              <div>
+                <label class="field-label" for="ed-driver">scripts/xyq_driver.js（Layer B UserScripts 主世界驱动脚本）</label>
+                <textarea id="ed-driver" class="code-area" spellcheck="false"></textarea>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: 快速任务派发 -->
+        <section id="tab-quickrun" class="tab-panel">
+          <div class="card">
+            <div class="card-hdr">
+              <div>
+                <h2 class="card-title">快速 Agent 任务派发测试</h2>
+                <div class="card-sub">与命令行 <code>XYQ-Studio.exe run</code> 走同一条多 Agent 独立窗口管线</div>
+              </div>
+              <button id="btn-inspect-dom" class="btn">DOM 体检 (inspect_dom)</button>
+            </div>
+
+            <div class="form-grid-3">
+              <div>
+                <label class="field-label" for="qr-agent">Agent ID</label>
+                <input id="qr-agent" class="input" type="text" value="studio_ui" />
+              </div>
+              <div>
+                <label class="field-label" for="qr-kind">任务类型</label>
+                <select id="qr-kind" class="input">
+                  <option value="image">图片生成 (image)</option>
+                  <option value="video">视频生成 (video)</option>
+                  <option value="audio">音频生成 (audio)</option>
+                  <option value="canvas_edit">画布编辑 (canvas_edit)</option>
+                  <option value="ffmpeg_concat">FFmpeg 拼接 (ffmpeg_concat)</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="qr-ratio">画幅比例（可选覆盖）</label>
+                <input id="qr-ratio" class="input" type="text" placeholder="留空使用默认设置" />
+              </div>
+            </div>
+            <label class="field-label" for="qr-prompt">执行提示词</label>
+            <textarea id="qr-prompt" class="input prompt-area" placeholder="输入给小云雀 Agent 模式的执行指令…"></textarea>
+            <div class="quick-actions">
+              <label class="toggle-item"><input id="qr-new-session" type="checkbox" /> 强制新开会话（默认续接同一 Agent 会话）</label>
+              <button id="btn-qr-run" class="btn primary">立即派发任务</button>
+            </div>
+            <pre id="qr-output" class="output-pre"></pre>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="dashboard.js"></script>
+  </body>
+</html>

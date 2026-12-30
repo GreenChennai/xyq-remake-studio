@@ -1,0 +1,80 @@
+{
+  "schema_version": "3.0.0",
+  "target_home_url": "https://www.xiaoyunque.com/home?tab_name=home",
+  "agent_mode": {
+    "mode_label": "Agent模式",
+    "default_reasoning_model": "GLM 5.3",
+    "reasoning_model_aliases": ["GLM 5.3", "GLM-5.3", "GLM5.3"],
+    "preference_tabs": {
+      "video": "视频偏好",
+      "image": "图片偏好",
+      "reasoning": "推理模型"
+    },
+    "disallow_skills": true,
+    "allow_canvas": true,
+    "allow_ffmpeg": true
+  },
+  "selectors": {
+    "prompt_input": [
+      "textarea[placeholder*='描述你的想法']",
+      "textarea[placeholder*='输入你的创作灵感']",
+      "textarea[placeholder*='输入']",
+      "textarea",
+      "[contenteditable='true']"
+    ],
+    "add_material_button": [
+      "[aria-label='添加素材']",
+      "[aria-label*='添加素材']",
+      "[aria-label*='上传素材']",
+      "[aria-label*='上传']"
+    ],
+    "mode_selector_button": [
+      "[aria-label='选择创作模式']",
+      "[aria-label*='创作模式']"
+    ],
+    "model_preference_button": [
+      "[aria-label*='模型选择']",
+      "[aria-label*='偏好设置']",
+      "[aria-label*='创作偏好']",
+      "[aria-label*='选择模型']"
+    ],
+    "skills_button": [
+      "[aria-label='技能']",
+      "[aria-label*='技能']"
+    ],
+    "send_button": [
+      "[aria-label='开始生成']",
+      "[aria-label*='开始生成']",
+      "[aria-label*='发送']",
+      "[aria-label*='提交']"
+    ],
+    "cancel_button": [
+      "[aria-label*='停止生成']",
+      "[aria-label*='取消生成']",
+      "[aria-label*='终止任务']",
+      "[aria-label*='停止']"
+    ],
+    "file_input": "input[type='file']",
+    "overlay_containers": [
+      "[data-radix-popper-content-wrapper]",
+      "[role='dialog']",
+      "[role='menu']",
+      "[role='listbox']"
+    ]
+  },
+  "patterns": {
+    "generating": "生成中|正在生成|排队中|创作中|终止任务|渲染中|处理中|loading|generating",
+    "in_progress_reply": "生成中|正在生成|排队中|终止任务|停止生成|创作中|渲染中|处理中",
+    "needs_user_input": "建议将|建议修改|建议调整|是否需要|是否确认|您看是否|请确认|需要我帮你|要我先|时长略长|语速偏快|超出时长|是否延长|是否精简|请选择|确认后我再|如果确认",
+    "fast_fail": "余额不足|积分不足|审核未通过|内容违规|审核拦截|生成失败|任务失败|暂时无法生成|没有可用的生图工具|没有生图工具|没有生图入口|无法直接执行这次生成|无法发起生成|请开新会话",
+    "media_cdn": "douyinpic\\.com|byteimg\\.com|volces\\.com|ibytedtos\\.com|toutiaoimg\\.com|bytecdn|douyinvod\\.com|vlabvod\\.com|everphoto-jianying-assets"
+  },
+  "timings": {
+    "click_settle_ms": 400,
+    "popover_wait_ms": 550,
+    "upload_item_delay_ms": 900,
+    "post_upload_wait_ms": 1500,
+    "send_enable_timeout_ms": 12000,
+    "media_settle_ms": 900
+  }
+}
