@@ -155,7 +155,11 @@
       el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true }));
       el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
     } catch (e) {}
-    el.click();
+    if (typeof el.click === "function") {
+      el.click();
+    } else {
+      el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+    }
     return true;
   }
 
@@ -252,7 +256,21 @@
   }
 
   function findPromptInput() {
-    return findFirstVisible(hotConfig.selectors.prompt_input);
+    const sels = (hotConfig.selectors && hotConfig.selectors.prompt_input) || [];
+    const candidates = [];
+    const seen = new Set();
+    for (let prio = 0; prio < sels.length; prio++) {
+      for (const el of qsa(sels[prio]).filter(isVisible)) {
+        if (seen.has(el)) continue;
+        seen.add(el);
+        const r = el.getBoundingClientRect();
+        if (r.width < 120 || r.height < 18) continue;
+        candidates.push({ el, prio, top: r.top, width: r.width });
+      }
+    }
+    if (candidates.length === 0) return findFirstVisible(sels);
+    candidates.sort((a, b) => b.top - a.top || a.prio - b.prio || b.width - a.width);
+    return candidates[0].el;
   }
 
   function findSendButton() {
@@ -288,22 +306,23 @@
   }
 
   function extractCredits() {
+    const headerEls = qsa("header *, nav *, [class*='header'] *, [class*='credit'] *, [class*='point'] *").filter(isVisible);
+    for (const el of headerEls) {
+      const txt = (el.innerText || "").trim();
+      if (/^\d{2,7}$/.test(txt)) {
+        const lbl = elementLabel(el.parentElement || el);
+        if (/消耗|扣除|花费/.test(lbl)) continue;
+        if (/积分|余额|会员|权益|credit|coin/i.test(lbl)) {
+          return Number(txt);
+        }
+      }
+    }
     const bodyText = document.body ? document.body.innerText || "" : "";
-    const patterns = [/(?:剩余积分|可用积分|我的积分|积分余额)\s*[:：]?\s*(\d{1,7})/, /(\d{1,7})\s*积分/];
+    const patterns = [/(?:剩余积分|可用积分|我的积分|积分余额)\s*[:：]?\s*(\d{1,7})/];
     for (const re of patterns) {
       const m = bodyText.match(re);
       if (m && m[1]) {
         return Number(m[1]);
-      }
-    }
-    const headerEls = qsa("header *, nav *, [class*='header'] *, [class*='credit'] *, [class*='point'] *").filter(isVisible);
-    for (const el of headerEls) {
-      const txt = (el.innerText || "").trim();
-      if (/^\d{2,6}$/.test(txt)) {
-        const lbl = elementLabel(el.parentElement || el);
-        if (/积分|余额|会员|权益|credit|coin/i.test(lbl)) {
-          return Number(txt);
-        }
       }
     }
     return null;
@@ -334,8 +353,23 @@
       el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
     } else if (el.isContentEditable) {
-      el.textContent = text;
-      el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
+      let inserted = false;
+      try {
+        const sel = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.execCommand("delete", false, null);
+        inserted = Boolean(document.execCommand("insertText", false, text));
+      } catch (e) {
+        inserted = false;
+      }
+      if (!inserted || !(el.innerText || "").trim()) {
+        el.textContent = text;
+        el.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, cancelable: true, data: text, inputType: "insertText" }));
+        el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
+      }
     }
   }
 
@@ -371,18 +405,111 @@
       }
     }
 
+    const audioExtRe = /\.(wav|mp3|m4a|aac|ogg|flac)(\?|$)/i;
     for (const aud of qsa("audio, audio source")) {
-      const src = aud.currentSrc || aud.src || "";
+      const src = aud.currentSrc || aud.src || aud.getAttribute("src") || "";
       if (src && !src.startsWith("data:") && /^https?:\/\//i.test(src)) {
         audSet.add(src);
       }
     }
+    for (const el of qsa("a[href], [data-url], [data-src], [data-audio-url]")) {
+      const cand = el.href || el.getAttribute("href") || el.getAttribute("data-url") || el.getAttribute("data-src") || el.getAttribute("data-audio-url") || "";
+      if (cand && /^https?:\/\//i.test(cand) && audioExtRe.test(cand)) {
+        audSet.add(cand);
+      }
+    }
+    try {
+      const entries = performance.getEntriesByType("resource") || [];
+      for (const entry of entries) {
+        const name = String((entry && entry.name) || "");
+        if (name && /^https?:\/\//i.test(name) && audioExtRe.test(name)) {
+          audSet.add(name);
+        }
+      }
+    } catch (e) {}
 
     return {
       images: Array.from(imgSet),
       videos: Array.from(vidSet),
       audios: Array.from(audSet),
     };
+  }
+
+  function findComposerRoot() {
+    const input = findPromptInput();
+    if (!input) return null;
+    const sendBtn = findSendButton();
+    let cur = input.parentElement;
+    let best = cur;
+    for (let i = 0; i < 14 && cur && cur !== document.body; i++) {
+      const rect = cur.getBoundingClientRect();
+      if (rect.height > window.innerHeight * 0.88 && i >= 4) break;
+      const files = qsa("input[type='file']", cur);
+      const hasMultiFile = files.some((f) => f.multiple);
+      const hasSend = Boolean(sendBtn && cur.contains(sendBtn));
+      if (hasMultiFile) {
+        return cur;
+      }
+      if (files.length > 0 || hasSend) {
+        best = cur;
+      }
+      cur = cur.parentElement;
+    }
+    return best || input.parentElement || document.body;
+  }
+
+  function countComposerAttachments(composer, fileNames) {
+    if (!composer) return { count: 0, imgCount: 0, blobCount: 0, matchedName: false };
+    let imgCount = 0;
+    let chipCount = 0;
+    const seen = new Set();
+    for (const img of qsa("img", composer)) {
+      if (!isVisible(img)) continue;
+      const r = img.getBoundingClientRect();
+      if (r.width >= 20 && r.height >= 20) {
+        seen.add(img);
+        imgCount++;
+      }
+    }
+    const blobCount = qsa("img[src^='blob:']").filter(isVisible).length;
+    for (const mediaEl of qsa("audio, video", composer)) {
+      if (!seen.has(mediaEl)) {
+        seen.add(mediaEl);
+        chipCount++;
+      }
+    }
+    for (const chip of qsa("[class*='file'], [class*='asset'], [class*='material'], [class*='upload'], [class*='audio'], [class*='attach'], [class*='reference'], [class*='media'], [class*='preview'], [class*='thumb']", composer)) {
+      if (!isVisible(chip)) continue;
+      const r = chip.getBoundingClientRect();
+      if (r.width < 24 || r.height < 18 || r.width > 460 || r.height > 200) continue;
+      if (chip.querySelector("textarea, [contenteditable='true']")) continue;
+      if (chip.querySelector("img, audio, video, [aria-label*='删除'], [aria-label*='移除'], [aria-label*='关闭'], [class*='close'], [class*='delete'], [class*='remove']")) {
+        chipCount++;
+      }
+    }
+    const txt = (composer.innerText || "").toLowerCase();
+    const audioBadges = (txt.match(/audio\s*[·•\-]|\.(?:wav|mp3|m4a)\b/gi) || []).length;
+    let matchedName = false;
+    if (Array.isArray(fileNames)) {
+      for (const fn of fileNames) {
+        const base = String(fn || "").replace(/\.[^.]+$/, "").toLowerCase();
+        if (base && base.length >= 2 && txt.includes(base)) {
+          matchedName = true;
+          break;
+        }
+        if (/\.(wav|mp3|m4a)$/i.test(String(fn || "")) && audioBadges > 0) {
+          matchedName = true;
+        }
+      }
+    }
+    return { count: imgCount + chipCount + audioBadges, imgCount, blobCount, matchedName };
+  }
+
+  function isComposerUploading(composer) {
+    if (!composer) return false;
+    const txt = composer.innerText || "";
+    if (/上传中|正在上传|解析中|uploading/i.test(txt)) return true;
+    return Boolean(composer.querySelector("[class*='loading'], [class*='spinner'], [class*='progress'], [role='progressbar']"));
   }
 
   function extractLatestAgentReply() {
@@ -393,6 +520,7 @@
       if (el.closest("textarea, nav, header, aside, button, [role='button'], [aria-label*='模型选择'], [aria-label*='偏好设置']")) return false;
       const txt = (el.innerText || "").trim();
       if (/^(自定义模型|智能匹配模型|创作偏好|Agent模式)/.test(txt) && txt.length < 30) return false;
+      if (txt.startsWith("【直接执行｜") || txt.startsWith("按原指令直接执行即可")) return false;
       return txt.length >= 8 && txt.length <= 4000;
     });
     if (candidates.length === 0) return "";
@@ -473,6 +601,16 @@
         videos: media.videos.length,
         audios: media.audios.length,
       },
+      composer_file_inputs: (() => {
+        const comp = findComposerRoot();
+        return qsa("input[type='file']").map((inp) => ({
+          accept: inp.getAttribute("accept") || "",
+          multiple: Boolean(inp.multiple),
+          in_composer: Boolean(comp && comp.contains(inp)),
+          class_name: String(inp.className || "").slice(0, 80),
+        }));
+      })(),
+      composer_attachments: countComposerAttachments(findComposerRoot(), []).count,
       visible_buttons: visibleButtons,
     };
   }
@@ -664,41 +802,210 @@
     return report;
   }
 
+  function acceptMatchesFile(acceptStr, fileObj) {
+    const acc = String(acceptStr || "").trim().toLowerCase();
+    if (!acc || acc === "*" || acc === "*/*") return true;
+    const mime = String((fileObj && fileObj.type) || "").toLowerCase();
+    const name = String((fileObj && fileObj.name) || "").toLowerCase();
+    const ext = name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
+    const parts = acc.split(",").map((s) => s.trim()).filter(Boolean);
+    for (const p of parts) {
+      if (p === "*" || p === "*/*") return true;
+      if (p.endsWith("/*") && mime.startsWith(p.slice(0, -1))) return true;
+      if (p === mime) return true;
+      if (p.startsWith(".") && ext && p === ext) return true;
+    }
+    return false;
+  }
+
+  function setInputFilesNative(fileInput, fileList) {
+    try {
+      fileInput.value = "";
+    } catch (e) {}
+    const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "files");
+    if (desc && typeof desc.set === "function") {
+      desc.set.call(fileInput, fileList);
+    } else {
+      fileInput.files = fileList;
+    }
+    fileInput.dispatchEvent(new Event("input", { bubbles: true }));
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
   async function actionUploadFiles(payload) {
     const filesSpec = (payload && payload.files) || [];
-    if (filesSpec.length === 0) return { uploaded: 0 };
-
-    let fileInput = document.querySelector(hotConfig.selectors.file_input || "input[type='file']");
-    if (!fileInput) {
-      const addBtn = findFirstVisible(hotConfig.selectors.add_material_button);
-      if (addBtn) {
-        realClick(addBtn);
-        await sleep(500);
-        fileInput = document.querySelector(hotConfig.selectors.file_input || "input[type='file']");
-      }
-    }
-    if (!fileInput) {
-      throw makeError("FILE_INPUT_NOT_FOUND", "未找到页面文件上传控件 input[type=file]");
-    }
+    if (filesSpec.length === 0) return { uploaded: 0, verified: true };
 
     const dt = new DataTransfer();
+    const fileNames = [];
+    const fileObjs = [];
     for (const f of filesSpec) {
       const binStr = atob(f.base64 || "");
       const bytes = new Uint8Array(binStr.length);
       for (let i = 0; i < binStr.length; i++) {
         bytes[i] = binStr.charCodeAt(i);
       }
-      const fileObj = new File([bytes], f.name || f.filename || "asset.png", {
+      const fname = f.name || f.filename || "asset.png";
+      const fileObj = new File([bytes], fname, {
         type: f.mime_type || "application/octet-stream",
       });
       dt.items.add(fileObj);
+      fileNames.push(fname);
+      fileObjs.push(fileObj);
     }
-    fileInput.files = dt.files;
-    fileInput.dispatchEvent(new Event("input", { bubbles: true }));
-    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
-    await sleep((hotConfig.timings && hotConfig.timings.post_upload_wait_ms) || 1500);
 
-    return { uploaded: filesSpec.length };
+    const composer = findComposerRoot();
+    const beforeState = countComposerAttachments(composer, fileNames);
+    const firstFile = fileObjs[0];
+
+    const waitForAttachment = async (maxMs) => {
+      const end = Date.now() + maxMs;
+      while (Date.now() < end) {
+        const cur = countComposerAttachments(composer, fileNames);
+        const added =
+          cur.count > beforeState.count ||
+          cur.blobCount > beforeState.blobCount ||
+          (!beforeState.matchedName && cur.matchedName);
+        if (added && !isComposerUploading(composer)) {
+          return { ok: true, after: cur.count, blobAfter: cur.blobCount, matchedName: cur.matchedName };
+        }
+        await sleep(350);
+      }
+      const cur = countComposerAttachments(composer, fileNames);
+      const added =
+        cur.count > beforeState.count ||
+        cur.blobCount > beforeState.blobCount ||
+        (!beforeState.matchedName && cur.matchedName);
+      return { ok: added, after: cur.count, blobAfter: cur.blobCount, matchedName: cur.matchedName };
+    };
+
+    const scoreInputs = () => {
+      const all = qsa(hotConfig.selectors.file_input || "input[type='file']");
+      return all
+        .map((inp) => {
+          let score = 0;
+          const inComp = Boolean(composer && composer.contains(inp));
+          if (inComp) score += 100;
+          const acc = inp.getAttribute("accept") || "";
+          if (acceptMatchesFile(acc, firstFile)) score += 50;
+          if (inp.multiple) score += 10;
+          return { inp, score, inComp, acc };
+        })
+        .sort((a, b) => b.score - a.score);
+    };
+
+    let method = "none";
+    let chosenAccept = "";
+    let verified = false;
+    let afterCount = beforeState.count;
+
+    // Strategy 1: Best composer-scoped (or matching) input[type=file].
+    let ranked = scoreInputs();
+    if (ranked.length > 0 && ranked[0].score >= 100) {
+      chosenAccept = ranked[0].acc;
+      method = "composer_file_input";
+      setInputFilesNative(ranked[0].inp, dt.files);
+      const chk = await waitForAttachment(4500);
+      verified = chk.ok;
+      afterCount = chk.after;
+    }
+
+    // Strategy 2: Capture native file-input clicks via a capturing document listener (no prototype mutation).
+    if (!verified) {
+      let capturedInput = null;
+      const captureFileInputClick = (ev) => {
+        const target = ev && ev.target;
+        if (target instanceof HTMLInputElement && target.type === "file") {
+          capturedInput = target;
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+        }
+      };
+      document.addEventListener("click", captureFileInputClick, true);
+      try {
+        const addBtn =
+          findFirstVisible(hotConfig.selectors.add_material_button, composer) ||
+          findFirstVisible(hotConfig.selectors.add_material_button) ||
+          findByExactOrFuzzyText(["添加素材", "上传素材", "本地上传", "参考素材", "上传"], composer || document, false);
+        if (addBtn) {
+          realClick(addBtn);
+          await sleep(550);
+          if (!capturedInput) {
+            const overlays = getOverlayRoots();
+            for (const root of overlays) {
+              const localItem = findByExactOrFuzzyText(["本地上传", "从本地上传", "上传文件", "上传素材", "本地文件"], root, false);
+              if (localItem) {
+                realClick(localItem);
+                await sleep(500);
+                break;
+              }
+            }
+          }
+        }
+      } finally {
+        document.removeEventListener("click", captureFileInputClick, true);
+      }
+
+      const targetInput = capturedInput || (scoreInputs()[0] && scoreInputs()[0].inp);
+      if (targetInput) {
+        chosenAccept = targetInput.getAttribute("accept") || "";
+        method = capturedInput ? "intercepted_button_file_input" : "post_click_file_input";
+        setInputFilesNative(targetInput, dt.files);
+        pressEscape();
+        const chk = await waitForAttachment(8000);
+        verified = chk.ok;
+        afterCount = chk.after;
+      }
+    }
+
+    // Strategy 3: Synthetic paste / drag-and-drop fallback onto composer.
+    if (!verified) {
+      const promptEl = findPromptInput();
+      if (promptEl) {
+        try {
+          promptEl.focus();
+          const pasteEv = new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true });
+          promptEl.dispatchEvent(pasteEv);
+          const chk = await waitForAttachment(3500);
+          if (chk.ok) {
+            verified = true;
+            afterCount = chk.after;
+            method = "synthetic_paste";
+          }
+        } catch (e) {}
+      }
+    }
+
+    if (!verified && composer) {
+      try {
+        composer.dispatchEvent(new DragEvent("dragenter", { dataTransfer: dt, bubbles: true, cancelable: true }));
+        composer.dispatchEvent(new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true }));
+        composer.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+        const chk = await waitForAttachment(4500);
+        if (chk.ok) {
+          verified = true;
+          afterCount = chk.after;
+          method = "synthetic_drop";
+        }
+      } catch (e) {}
+    }
+
+    // Wait for any in-flight upload progress to settle.
+    const settleDeadline = Date.now() + 12000;
+    while (Date.now() < settleDeadline && isComposerUploading(composer)) {
+      await sleep(400);
+    }
+    await sleep((hotConfig.timings && hotConfig.timings.post_upload_wait_ms) || 1200);
+
+    return {
+      uploaded: filesSpec.length,
+      verified,
+      before_count: beforeState.count,
+      after_count: afterCount,
+      method,
+      input_accept: chosenAccept,
+      matched_inputs_count: qsa("input[type='file']").length,
+    };
   }
 
   async function actionAgentSubmit(payload) {
@@ -760,14 +1067,21 @@
   async function actionGetProgress(payload) {
     const media = collectMedia();
     const cancelBtn = findCancelButton();
-    const genRe = makeRegex(hotConfig.patterns.generating, "生成中|正在生成|排队中|创作中|终止任务");
-    const needInputRe = makeRegex(hotConfig.patterns.needs_user_input, "建议将|建议修改|是否需要|请确认");
+    const genRe = makeRegex(hotConfig.patterns.generating, "生成中|正在生成|排队中|创作中|终止任务|技能学习|读取文件|思考中|正在调用|大约还需|正在理解|理解素材");
+    const needInputRe = makeRegex(
+      hotConfig.patterns.needs_user_input,
+      "建议将|建议修改|建议调整|是否需要|是否确认|您看是否|请确认|需要我帮你|要我先|时长略长|超出时长|是否延长|是否精简|请选择|确认后我再|如果确认"
+    );
+    const completionRe = makeRegex(
+      hotConfig.patterns.completion,
+      "已生成|生成完成|已完成|已为你生成|已为您生成|已按原指令|重新生成完成|本轮消耗|归入同一分组|满意吗|还满意|下一段|继续生成"
+    );
     const fastFailRe = makeRegex(hotConfig.patterns.fast_fail, "余额不足|积分不足|审核未通过|生成失败|没有可用的生图工具|没有生图入口|无法发起生成|请开新会话");
 
     const agentReply = extractLatestAgentReply();
     const bodySnippet = (document.body ? document.body.innerText || "" : "").slice(-3000);
-    const generating = Boolean(cancelBtn) || genRe.test(agentReply) || /生成中|正在生成|排队中|终止任务/.test(bodySnippet.slice(-500));
-    const needsUserInput = !generating && needInputRe.test(agentReply);
+    const generating = Boolean(cancelBtn) || genRe.test(agentReply) || /生成中|正在生成|排队中|终止任务|技能学习|读取文件|大约还需|正在理解|理解素材/.test(bodySnippet.slice(-800));
+    const needsUserInput = !generating && !completionRe.test(agentReply) && !agentReply.includes("按原指令直接执行即可") && !agentReply.includes("【直接执行｜") && needInputRe.test(agentReply);
     const fastFail = !generating && fastFailRe.test(agentReply);
 
     const tid = extractThreadId(window.location.href);

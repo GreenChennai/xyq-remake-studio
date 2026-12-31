@@ -64,14 +64,14 @@ func CompileExecutorPrompt(spec TaskSpec, defaults config.AgentDefaults) string 
 	}
 
 	kindLabel := "图片生成"
-	toolRule := "请直接调用内置生图工具完成本次图片生成"
+	toolRule := "请先加载「图片生成」技能，再直接调用内置生图工具完成本次图片生成"
 	switch spec.Kind {
 	case TaskVideo:
 		kindLabel = "视频生成"
-		toolRule = "请直接调用内置视频生成工具完成生成，保持原有时长与完整台词"
+		toolRule = "请先加载「视频生成」技能，再直接调用内置视频生成工具完成生成，保持原有时长与完整台词"
 	case TaskAudio:
 		kindLabel = "音频生成"
-		toolRule = "请直接调用内置音频/配音工具完成生成，保持原有台词与音色设定"
+		toolRule = "请先加载「音频生成」技能，再直接调用内置音频/配音工具完成生成，保持原有台词与音色设定"
 	case TaskCanvasEdit:
 		kindLabel = "画布素材处理"
 		toolRule = "请直接使用「画布」完成指定的素材处理"
@@ -184,7 +184,6 @@ var suggestionKeywords = []string{
 	"需要我帮你",
 	"要我先",
 	"时长略长",
-	"语速偏快",
 	"超出时长",
 	"是否延长",
 	"是否精简",
@@ -202,6 +201,13 @@ var inProgressKeywords = []string{
 	"创作中",
 	"渲染中",
 	"处理中",
+	"技能学习",
+	"读取文件",
+	"思考中",
+	"正在调用",
+	"按你的要求直接生成",
+	"按你的脚本",
+	"大约还需",
 }
 
 var fatalErrorKeywords = []string{
@@ -223,6 +229,45 @@ var fatalErrorKeywords = []string{
 	"内容违规",
 }
 
+var completionKeywords = []string{
+	"已生成",
+	"生成完成",
+	"已完成",
+	"已为你生成",
+	"已为您生成",
+	"已按原指令",
+	"重新生成完成",
+	"制作完成",
+	"导出完成",
+	"拼接完成",
+	"视频已",
+	"图片已",
+	"音频已",
+	"归入同一分组",
+	"本轮消耗",
+	"满意吗",
+	"还满意",
+	"下一段",
+	"下一镜",
+	"下一个镜头",
+	"继续生成",
+}
+
+// IsCompletionReply reports whether the reply indicates generation has already finished
+// (so we must never send an auto-refusal follow-up that would trigger a duplicate generation).
+func IsCompletionReply(agentReply string) bool {
+	txt := strings.TrimSpace(agentReply)
+	if txt == "" {
+		return false
+	}
+	for _, k := range completionKeywords {
+		if strings.Contains(txt, k) {
+			return true
+		}
+	}
+	return false
+}
+
 // IsFatalAgentError reports whether the Agent reply states that the current session lacks
 // the required generation tool or hit a hard account/policy error (so retrying via refusal is futile).
 func IsFatalAgentError(agentReply string) bool {
@@ -241,7 +286,10 @@ func IsFatalAgentError(agentReply string) bool {
 // ShouldAutoReject determines whether an Agent reply is pausing for confirmation or offering unwanted suggestions.
 func ShouldAutoReject(agentReply string) bool {
 	txt := strings.TrimSpace(agentReply)
-	if txt == "" || IsFatalAgentError(txt) {
+	if txt == "" || IsFatalAgentError(txt) || IsCompletionReply(txt) {
+		return false
+	}
+	if strings.Contains(txt, "按原指令直接执行即可") || strings.Contains(txt, "【直接执行｜") {
 		return false
 	}
 	for _, k := range inProgressKeywords {
@@ -254,5 +302,5 @@ func ShouldAutoReject(agentReply string) bool {
 			return true
 		}
 	}
-	return strings.HasSuffix(txt, "？") || strings.HasSuffix(txt, "?")
+	return false
 }

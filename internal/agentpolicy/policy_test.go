@@ -52,6 +52,9 @@ func TestShouldAutoRejectSuggestions(t *testing.T) {
 		{"图片已生成完成。", false},
 		{"当前会话没有可用的生图工具，无法直接执行这次生成。", false},
 		{"生图入口在当前会话仍然不可用，建议重新开启一个会话再发起。", false},
+		{"视频已生成完成，需要我帮你继续生成下一段吗？", false},
+		{"已按原指令重新生成完成，12秒、9:16、720P，您看还满意吗？", false},
+		{"按原指令直接执行即可，不需要修改建议，不要修改片段时长或删改台词。", false},
 	}
 	for _, tc := range cases {
 		if got := ShouldAutoReject(tc.reply); got != tc.want {

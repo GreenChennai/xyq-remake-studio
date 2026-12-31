@@ -1,6 +1,6 @@
 ---
 name: xyq-remake-studio
-description: 基于纯后端 Go CLI (XYQ-Studio.exe) 本地回环 Bridge、Chrome/Edge MV3 控制台扩展（双向配置同步 + 热重载）与纯 Go 洗图尾帧调色引擎 (color-match) 的小云雀（www.xiaoyunque.com）Agent 模式短剧复刻工作流。统一使用小云雀 Agent 模式（默认 GLM 5.3、纯执行者模式、禁止任何技能、仅允许画布与 FFmpeg、自动拒绝平台 Agent 修改建议），支持多 Agent 并发独立窗口隔离、单任务单 Agent 粘性会话续接、MomentShift 本地 ASR 台词核对与 /artboard 双封面收官。
+description: 基于纯后端 Go CLI (XYQ-Studio.exe) 本地回环 Bridge、Chrome/Edge MV3 控制台扩展（双向配置同步 + 热重载）与纯 Go 洗图尾帧调色引擎 (color-match) 的小云雀（www.xiaoyunque.com）Agent 模式短剧复刻工作流。统一使用小云雀 Agent 模式（默认 GLM 5.3、显式加载生成技能直接执行、两段式宿主 Agent 研判防误回循环），支持单窗口多标签页复用、单任务单 Agent 粘性会话续接、MomentShift 本地 ASR 台词核对与 /artboard 双比例封面收官。
 ---
 
 # xyq-remake-studio — 小云雀 Agent 模式短剧复刻导演工作流（v3.1）
@@ -9,14 +9,14 @@ description: 基于纯后端 Go CLI (XYQ-Studio.exe) 本地回环 Bridge、Chrom
 
 ## 最高优先级执行铁律
 
-1. **统一走小云雀 Agent 模式 + 纯执行者约束（严禁给小云雀 Agent 思考任务）**
+1. **统一走小云雀 Agent 模式 + 显式加载生成技能 + 两段式人工/宿主研判**
    - 所有生成与处理任务（`image` / `video` / `audio` / `canvas_edit` / `ffmpeg_concat`）均通过 `XYQ-Studio.exe run` 下发给小云雀 Agent 模式。
    - **默认推理模型为 `GLM 5.3`**（Agent 可通过 `XYQ-Studio.exe config set --agent-model "..."` 或人类在浏览器插件设置页双向同步修改，也可在单次任务用 `--agent-model` 覆盖）。
-   - **禁止小云雀 Agent 使用任何技能（Skills）**；**仅允许使用「画布」与「FFmpeg」**进行简单素材处理与最终成片拼接。
-   - **拒绝小云雀 Agent 提出的任何建议**（例如修改片段时长、压缩台词、改动景别或替换方案）：一切判断以主控 Agent 为准，小云雀 Agent 只做严格执行者。`internal/agentpolicy` 会自动在提示词中封装纯执行指令，并在轮询发现建议提问时自动下发拒绝指令。
-2. **多 Agent 独立窗口隔离 + 单任务单 Agent 粘性会话**
-   - 每个并发短剧任务必须指定独立的 `--agent <agent_id>`（例如 `drama_ep01`、`drama_ep02`），Bridge 会自动为每个 `agent_id` 分配独立浏览器窗口，避免 DOM、焦点与会话互串。
-   - **单个任务的所有步骤必须在同一个 `agent_id` 会话内完成**：完成镜头 1 后，继续使用同一 `--agent <agent_id>` 下发镜头 2、镜头 3 乃至拼接任务（不传 `--new-session`），复用已绑定的 `thread_id` 与工作区，绝不为同一任务的后续片段新开 Agent 窗口。
+   - **显式加载生成技能、禁用规划/改写技能**：`internal/agentpolicy` 会在直发提示词中明确指令 GLM 5.3 先加载「视频生成 / 图片生成 / 音频生成」技能再直接调用内置生成工具（防止只加载画布技能而报错无工具），同时禁止调用剧本策划/分镜改写类技能。
+   - **严禁脚本盲目自动回复（两段式研判）**：当小云雀在扣分前暂停反问或提出修改建议时，`RunAgentTask` 不再盲目自动发消息（避免误触发重复生成死循环），而是返回 `NeedsAgentReview: true` 与 `AgentReply`，交由宿主 Agent 二次研判后再决定是否回复（若需回复，必须保留完整镜头要求，防止模型编造台词）。
+2. **单窗口多标签页复用 + 单任务单 Agent 粘性会话**
+   - 每个并发短剧任务必须指定独立的 `--agent <agent_id>`（例如 `drama_ep01`、`drama_ep02`），Bridge 默认在当前 Chrome 窗口内通过独立标签页隔离运行（不盲目多开新窗口），关闭会话时仅关闭对应 `tab_id`。
+   - **单个任务的所有步骤必须在同一个 `agent_id` 会话内完成**：完成镜头 1 后，继续使用同一 `--agent <agent_id>` 下发镜头 2、镜头 3 乃至拼接任务（不传 `--new-session`），复用已绑定的 `thread_id` 与工作区。
 3. **洗图尾帧无缝调色红线（`color-match`）**
    - 严禁把上一段原始尾帧直接送入生视频（`one_take` 必须先洗图重绘）；但洗图后的关键帧容易与上一段提取的尾帧出现明显色温/色调漂移，导致成片衔接处跳色。
    - **标准衔接流程**：每次洗图完成后、送入下一段图生视频前，必须执行 `XYQ-Studio.exe color-match --ref <上一段尾帧> --src <洗图后图片> --out <调色后首帧> --method hm-mkl-hm --strength 0.85`，检查输出的 `before.delta_e_mean` → `after.delta_e_mean` 收敛效果后再送入图生视频；若下一镜有刻意明暗变化但需保持一致色温，可加 `--preserve-luma`。

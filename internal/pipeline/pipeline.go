@@ -242,10 +242,7 @@ func AssembleClips(ctx context.Context, cfg config.Config, clips []string, outpu
 	if len(clips) == 0 {
 		return fmt.Errorf("未提供待拼接的视频片段")
 	}
-	ff := cfg.Paths.FFmpegPath
-	if ff == "" {
-		ff = "ffmpeg"
-	}
+	ff := resolveFFmpegBinary(cfg.Paths.FFmpegPath)
 	if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err != nil {
 		return err
 	}
@@ -267,6 +264,36 @@ func AssembleClips(ctx context.Context, cfg config.Config, clips []string, outpu
 		return fmt.Errorf("ffmpeg 拼接失败: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+func resolveFFmpegBinary(configured string) string {
+	ff := strings.TrimSpace(configured)
+	if ff != "" && !strings.EqualFold(ff, "ffmpeg") && !strings.EqualFold(ff, "ffmpeg.exe") {
+		return ff
+	}
+	if p, err := exec.LookPath("ffmpeg"); err == nil && p != "" {
+		return p
+	}
+	if envPath := strings.TrimSpace(os.Getenv("FFMPEG_PATH")); envPath != "" {
+		if _, err := os.Stat(envPath); err == nil {
+			return envPath
+		}
+	}
+	if exe, err := os.Executable(); err == nil {
+		rel := filepath.Join(filepath.Dir(exe), "tools", "ffmpeg", "ffmpeg.exe")
+		if _, err := os.Stat(rel); err == nil {
+			return rel
+		}
+	}
+	for _, pattern := range []string{
+		`D:\Github\SDKLib\ffmpeg\*\bin\ffmpeg.exe`,
+		`D:\Github\MomentShift\tools\ffmpeg\ffmpeg.exe`,
+	} {
+		if matches, err := filepath.Glob(pattern); err == nil && len(matches) > 0 {
+			return matches[0]
+		}
+	}
+	return "ffmpeg"
 }
 
 // RunASR invokes local MomentShift CLI for FunASR speech recognition.

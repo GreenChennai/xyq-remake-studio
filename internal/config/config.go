@@ -92,7 +92,7 @@ func Default() Config {
 			DisallowSkills:        true,
 			AllowCanvas:           true,
 			AllowFFmpeg:           true,
-			AutoRejectSuggestions: true,
+			AutoRejectSuggestions: false,
 			StickySingleAgent:     true,
 			MaxAutoReplies:        4,
 			PollIntervalSeconds:   5,

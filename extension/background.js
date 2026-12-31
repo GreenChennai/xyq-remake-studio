@@ -377,27 +377,69 @@ async function handleCommand(msg) {
       case "open_agent_window": {
         const targetUrl = payload.url || XYQ_HOME_URL;
         const focused = Boolean(payload.focused);
-        const win = await chrome.windows.create({
-          url: targetUrl,
-          focused,
-          type: "normal",
-          width: Number(payload.width) || 1280,
-          height: Number(payload.height) || 860,
-        });
-        const firstTab = win && win.tabs && win.tabs[0];
-        if (!firstTab || !firstTab.id) {
-          throw Object.assign(new Error("创建独立浏览器窗口后未获取到标签页"), { code: "WINDOW_CREATE_FAILED" });
+        const forceNewWindow = Boolean(payload.force_new_window);
+        let targetTab = null;
+
+        if (!forceNewWindow) {
+          const candidateWindowIds = [];
+          const explicitWindowId = Number(payload.window_id) || 0;
+          if (explicitWindowId) candidateWindowIds.push(explicitWindowId);
+
+          const xyqTabs = await queryXYQTabs();
+          if (xyqTabs.length > 0 && xyqTabs[0].window_id && !candidateWindowIds.includes(xyqTabs[0].window_id)) {
+            candidateWindowIds.push(xyqTabs[0].window_id);
+          }
+          try {
+            const lastWin = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+            if (lastWin && lastWin.id && !candidateWindowIds.includes(lastWin.id)) {
+              candidateWindowIds.push(lastWin.id);
+            }
+          } catch (e) {}
+          try {
+            const allWins = await chrome.windows.getAll({ windowTypes: ["normal"] });
+            if (allWins && allWins.length > 0 && allWins[0].id && !candidateWindowIds.includes(allWins[0].id)) {
+              candidateWindowIds.push(allWins[0].id);
+            }
+          } catch (e) {}
+
+          for (const targetWindowId of candidateWindowIds) {
+            try {
+              targetTab = await chrome.tabs.create({
+                windowId: targetWindowId,
+                url: targetUrl,
+                active: focused,
+              });
+              if (targetTab && targetTab.id) break;
+            } catch (e) {
+              targetTab = null;
+            }
+          }
         }
-        const loadedTab = await waitForTabComplete(firstTab.id, 22000);
+
+        if (!targetTab || !targetTab.id) {
+          const win = await chrome.windows.create({
+            url: targetUrl,
+            focused,
+            type: "normal",
+            width: Number(payload.width) || 1280,
+            height: Number(payload.height) || 860,
+          });
+          targetTab = win && win.tabs && win.tabs[0];
+        }
+
+        if (!targetTab || !targetTab.id) {
+          throw Object.assign(new Error("打开任务标签页后未获取到标签页"), { code: "WINDOW_CREATE_FAILED" });
+        }
+        const loadedTab = await waitForTabComplete(targetTab.id, 22000);
         if (currentBundle) {
-          await pushBundleToTab(firstTab.id, currentBundle);
+          await pushBundleToTab(targetTab.id, currentBundle);
         } else {
-          await ensureContentScript(firstTab.id);
+          await ensureContentScript(targetTab.id);
         }
         result = {
           agent_id: payload.agent_id || "",
-          window_id: win.id,
-          tab_id: firstTab.id,
+          window_id: targetTab.windowId,
+          tab_id: targetTab.id,
           url: (loadedTab && loadedTab.url) || targetUrl,
         };
         break;
@@ -405,11 +447,11 @@ async function handleCommand(msg) {
 
       case "close_window": {
         let closed = false;
-        if (payload.window_id) {
-          await chrome.windows.remove(Number(payload.window_id)).catch(() => {});
-          closed = true;
-        } else if (payload.tab_id) {
+        if (payload.tab_id && !payload.force_close_window) {
           await chrome.tabs.remove(Number(payload.tab_id)).catch(() => {});
+          closed = true;
+        } else if (payload.window_id) {
+          await chrome.windows.remove(Number(payload.window_id)).catch(() => {});
           closed = true;
         }
         result = { closed };
@@ -453,6 +495,13 @@ async function handleCommand(msg) {
 
       default: {
         const tab = await resolveTargetTab(payload);
+        if (
+          !tab.active &&
+          ["upload_files", "configure_agent_preferences", "agent_submit", "submit_agent_task"].includes(action)
+        ) {
+          await chrome.tabs.update(tab.id, { active: true }).catch(() => {});
+          await new Promise((r) => setTimeout(r, 150));
+        }
         await ensureContentScript(tab.id);
         if (currentBundle) {
           await withTimeout(
@@ -479,6 +528,29 @@ async function handleCommand(msg) {
           });
         }
         result = resp.result || {};
+        const shouldScanMainAudio =
+          action === "inspect_dom" ||
+          (Boolean(payload && payload.include_audio) &&
+            (action === "get_progress" || action === "submit_agent_task" || action === "agent_submit"));
+        if (shouldScanMainAudio) {
+          const dbg = action === "inspect_dom" ? result : null;
+          const allowLazyPlay = action === "get_progress" && Boolean(payload && payload.include_audio);
+          const mainAudios = await extractAudioURLsFromMainWorld(tab.id, dbg, allowLazyPlay).catch(() => []);
+          if (mainAudios.length > 0) {
+            if (action === "submit_agent_task" || action === "agent_submit") {
+              const merged = Array.from(new Set([...(Array.isArray(result.baseline_audios) ? result.baseline_audios : []), ...mainAudios]));
+              result.baseline_audios = merged;
+            } else if (action === "get_progress") {
+              const merged = Array.from(new Set([...(Array.isArray(result.audios) ? result.audios : []), ...mainAudios]));
+              result.audios = merged;
+            } else if (action === "inspect_dom") {
+              result.main_world_audios = mainAudios;
+              if (result.media_counts && typeof result.media_counts === "object") {
+                result.media_counts.audios = Math.max(Number(result.media_counts.audios || 0), mainAudios.length);
+              }
+            }
+          }
+        }
         result.tab_id = tab.id;
         result.window_id = tab.windowId;
         break;
@@ -499,6 +571,176 @@ async function handleCommand(msg) {
       error_code: (err && err.code) || "COMMAND_FAILED",
       error: (err && err.message) || String(err),
     });
+  }
+}
+
+async function extractAudioURLsFromMainWorld(tabId, debugOut, allowLazyPlay = false) {
+  if (!tabId) return [];
+  try {
+    const res = await chrome.scripting.executeScript({
+      target: { tabId: Number(tabId) },
+      world: "MAIN",
+      args: [Boolean(allowLazyPlay)],
+      func: async (canClickPlay) => {
+        const found = new Set();
+        const debug = { audio_tags: 0, matched_cards: 0, raw_card_urls: [], perf_urls: [], clicked_play: false, errors: [] };
+        const audioExtRe = /\.(wav|mp3|m4a|aac|ogg|flac)(\?|$|#)/i;
+        const audioMimeRe = /mime_type=audio_[a-z0-9]+/i;
+        const nonAudioRe = /\.(png|jpe?g|webp|gif|svg|ico|css|js|mjs|woff2?|ttf|otf|html|json)(\?|$|#)/i;
+        const ignoreUrlRe = /(everphoto-internal\.bytedance\.net|everphoto-media\.jianying\.com\/origin\/|everphoto-jiangying-enc|mime_type=video_|^https?:\/\/(www\.)?xiaoyunque\.com\/(home|login|pricing|help))/i;
+
+        const considerUrl = (val, fromCard) => {
+          if (typeof val !== "string") return;
+          const s = val.trim();
+          if (!/^https?:\/\//i.test(s) || s.length > 4096) return;
+          if (nonAudioRe.test(s) || ignoreUrlRe.test(s)) return;
+          if (audioMimeRe.test(s) || audioExtRe.test(s)) {
+            found.add(s);
+            if (fromCard && debug.raw_card_urls.length < 20) debug.raw_card_urls.push(s);
+            return;
+          }
+        };
+
+        const scanDomAndPerf = () => {
+          const audEls = document.querySelectorAll("audio, audio source");
+          debug.audio_tags = audEls.length;
+          for (const aud of audEls) {
+            considerUrl(aud.currentSrc || aud.src || aud.getAttribute("src") || "", true);
+          }
+          for (const el of document.querySelectorAll("a[href], [data-url], [data-src], [data-audio-url]")) {
+            considerUrl(el.href || el.getAttribute("href") || "", false);
+            considerUrl(el.getAttribute("data-url") || "", false);
+            considerUrl(el.getAttribute("data-src") || "", false);
+            considerUrl(el.getAttribute("data-audio-url") || "", false);
+          }
+          try {
+            for (const entry of performance.getEntriesByType("resource") || []) {
+              const name = String((entry && entry.name) || "");
+              if (!name || !/^https?:\/\//i.test(name) || nonAudioRe.test(name)) continue;
+              if (audioExtRe.test(name) || /(audio|voice|tts|wav|mp3|everphoto-jianying-assets)/i.test(name)) {
+                if (debug.perf_urls.length < 20) debug.perf_urls.push(name);
+                if (audioExtRe.test(name) || entry.initiatorType === "audio" || entry.initiatorType === "media") {
+                  found.add(name);
+                }
+              }
+            }
+          } catch (e) {
+            debug.errors.push("perf:" + String(e));
+          }
+        };
+
+        scanDomAndPerf();
+
+        // Inspect React Fiber / Props on audio cards (e.g. "xxx.wav", "WAV · 17s")
+        const seenObjs = new WeakSet();
+        const scanObj = (obj, depth) => {
+          if (!obj || depth > 8) return;
+          if (typeof obj === "string") {
+            considerUrl(obj, true);
+            return;
+          }
+          if (typeof obj !== "object") return;
+          if (obj instanceof Node || obj instanceof Window) return;
+          if (seenObjs.has(obj)) return;
+          seenObjs.add(obj);
+          if (Array.isArray(obj)) {
+            for (let i = 0; i < Math.min(obj.length, 50); i++) {
+              scanObj(obj[i], depth + 1);
+            }
+            return;
+          }
+          let keys;
+          try { keys = Object.keys(obj); } catch (e) { return; }
+          for (let i = 0; i < Math.min(keys.length, 80); i++) {
+            const k = keys[i];
+            if (k === "_owner" || k === "return" || k === "child" || k === "sibling" || k === "stateNode" || k === "alternate") continue;
+            let v;
+            try { v = obj[k]; } catch (e) { continue; }
+            if (typeof v === "string") {
+              if (/^https?:\/\//i.test(v)) {
+                considerUrl(v, true);
+              }
+            } else if (v && typeof v === "object") {
+              scanObj(v, depth + 1);
+            }
+          }
+        };
+
+        const candidates = [];
+        const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          const txt = (node.nodeValue || "").trim();
+          if (!txt || txt.length > 200) continue;
+          if (/\.(wav|mp3|m4a)(\b|$)/i.test(txt) || /(WAV|MP3|M4A)\s*[·•|]/i.test(txt)) {
+            if (node.parentElement && !node.parentElement.closest("aside, nav")) {
+              candidates.push(node.parentElement);
+            }
+          }
+        }
+        debug.matched_cards = candidates.length;
+
+        for (const el of candidates.slice(-12)) {
+          let cur = el;
+          for (let up = 0; up < 10 && cur && cur !== document.body; up++) {
+            const pkeys = Object.keys(cur).filter((k) => k.startsWith("__reactProps$") || k.startsWith("__reactFiber$"));
+            for (const pk of pkeys) {
+              const root = cur[pk];
+              if (!root) continue;
+              if (pk.startsWith("__reactProps$")) {
+                scanObj(root, 0);
+              } else {
+                let fib = root;
+                for (let step = 0; step < 8 && fib; step++) {
+                  if (fib.memoizedProps) scanObj(fib.memoizedProps, 0);
+                  if (fib.memoizedState) scanObj(fib.memoizedState, 0);
+                  fib = fib.return;
+                }
+              }
+            }
+            cur = cur.parentElement;
+          }
+        }
+
+        // If card exists but URL is lazily loaded on play, click an explicit play button briefly (muted) to trigger audio load
+        if (canClickPlay && found.size === 0 && candidates.length > 0) {
+          const cardAnchor = candidates[candidates.length - 1];
+          let cardBox = cardAnchor;
+          for (let up = 0; up < 6 && cardBox && cardBox.parentElement; up++) {
+            if (cardBox.querySelector("button[aria-label*='播放'], [role='button'][aria-label*='播放'], button[title*='播放'], [class*='play']")) break;
+            cardBox = cardBox.parentElement;
+          }
+          const btn =
+            cardBox &&
+            cardBox.querySelector("button[aria-label*='播放'], [role='button'][aria-label*='播放'], button[title*='播放'], button[class*='play'], [role='button'][class*='play']");
+          if (btn) {
+            try {
+              debug.clicked_play = true;
+              btn.click();
+              await new Promise((r) => setTimeout(r, 1200));
+              for (const aud of document.querySelectorAll("audio")) {
+                try { aud.muted = true; aud.pause(); } catch (e) {}
+              }
+              scanDomAndPerf();
+            } catch (e) {
+              debug.errors.push("click:" + String(e));
+            }
+          }
+        }
+
+        return { urls: Array.from(found), debug };
+      },
+    });
+    const out = res && res[0] && res[0].result ? res[0].result : { urls: [], debug: null };
+    if (debugOut && out.debug) {
+      debugOut.audio_debug = out.debug;
+    }
+    return Array.isArray(out.urls) ? out.urls : [];
+  } catch (err) {
+    if (debugOut) {
+      debugOut.audio_debug = { error: String(err) };
+    }
+    return [];
   }
 }
 

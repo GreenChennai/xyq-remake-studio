@@ -60,24 +60,26 @@ type AgentTaskRequest struct {
 
 // AgentTaskResult reports the completed media URLs, local saved paths, thread binding, and credits.
 type AgentTaskResult struct {
-	OK            bool     `json:"ok"`
-	AgentID       string   `json:"agent_id"`
-	WindowID      int      `json:"window_id"`
-	TabID         int      `json:"tab_id"`
-	ThreadID      string   `json:"thread_id"`
-	ThreadURL     string   `json:"thread_url"`
-	AgentModel    string   `json:"agent_model"`
-	ReusedSession bool     `json:"reused_session"`
-	AutoReplies   int      `json:"auto_replies"`
-	ImageURLs     []string `json:"image_urls,omitempty"`
-	VideoURLs     []string `json:"video_urls,omitempty"`
-	AudioURLs     []string `json:"audio_urls,omitempty"`
-	SavedFiles    []string `json:"saved_files,omitempty"`
-	AgentReply    string   `json:"agent_reply,omitempty"`
-	CreditsBefore *int     `json:"credits_before,omitempty"`
-	CreditsAfter  *int     `json:"credits_after,omitempty"`
-	ElapsedMs     int64    `json:"elapsed_ms"`
-	Error         string   `json:"error,omitempty"`
+	OK               bool     `json:"ok"`
+	NeedsAgentReview bool     `json:"needs_agent_review,omitempty"`
+	SuggestedReply   string   `json:"suggested_reply,omitempty"`
+	AgentID          string   `json:"agent_id"`
+	WindowID         int      `json:"window_id"`
+	TabID            int      `json:"tab_id"`
+	ThreadID         string   `json:"thread_id"`
+	ThreadURL        string   `json:"thread_url"`
+	AgentModel       string   `json:"agent_model"`
+	ReusedSession    bool     `json:"reused_session"`
+	AutoReplies      int      `json:"auto_replies"`
+	ImageURLs        []string `json:"image_urls,omitempty"`
+	VideoURLs        []string `json:"video_urls,omitempty"`
+	AudioURLs        []string `json:"audio_urls,omitempty"`
+	SavedFiles       []string `json:"saved_files,omitempty"`
+	AgentReply       string   `json:"agent_reply,omitempty"`
+	CreditsBefore    *int     `json:"credits_before,omitempty"`
+	CreditsAfter     *int     `json:"credits_after,omitempty"`
+	ElapsedMs        int64    `json:"elapsed_ms"`
+	Error            string   `json:"error,omitempty"`
 }
 
 // Service is the central application facade shared by GUI, HTTP API, and CLI.
@@ -269,16 +271,25 @@ func (s *Service) EnsureAgentWindow(ctx context.Context, agentID, label, agentMo
 		s.AddLog("warn", "scheduler", "Agent [%s] 原窗口不可达，正在重新分配独立浏览器窗口", agentID)
 	}
 
+	if forceNewWindow && sess.TabID > 0 {
+		_, _ = s.bridgeSrv.Dispatch(ctx, "close_window", map[string]any{
+			"tab_id": sess.TabID,
+		}, 10*time.Second)
+	}
 	if !s.sched.IsCurrent(agentID, gen) {
 		return scheduler.AgentSession{}, false, fmt.Errorf("Agent [%s] 会话已被关闭或重置", agentID)
 	}
-	res, err := s.bridgeSrv.Dispatch(ctx, "open_agent_window", map[string]any{
+	openPayload := map[string]any{
 		"agent_id": agentID,
 		"url":      buildinfo.DefaultURL,
-		"focused":  false,
-	}, 35*time.Second)
+		"focused":  true,
+	}
+	if sess.WindowID > 0 {
+		openPayload["window_id"] = sess.WindowID
+	}
+	res, err := s.bridgeSrv.Dispatch(ctx, "open_agent_window", openPayload, 35*time.Second)
 	if err != nil {
-		return scheduler.AgentSession{}, false, fmt.Errorf("为 Agent [%s] 创建独立浏览器窗口失败: %w", agentID, err)
+		return scheduler.AgentSession{}, false, fmt.Errorf("为 Agent [%s] 打开任务标签页失败: %w", agentID, err)
 	}
 	wid := intFromAny(res.Result["window_id"])
 	tid := intFromAny(res.Result["tab_id"])
@@ -421,8 +432,8 @@ func (s *Service) RunAgentTask(ctx context.Context, req AgentTaskRequest) (Agent
 		}
 	}
 
-	// 4. Upload local reference files one-by-one to avoid large WS frames.
-	for _, refPath := range req.ReferenceFiles {
+	// 4. Upload local reference files one-by-one to avoid large WS frames, verifying each attachment actually mounted.
+	for idx, refPath := range req.ReferenceFiles {
 		enc, encErr := encodeLocalFile(refPath)
 		if encErr != nil {
 			finalErr = encErr
@@ -431,16 +442,26 @@ func (s *Service) RunAgentTask(ctx context.Context, req AgentTaskRequest) (Agent
 		upRes, upErr := s.bridgeSrv.Dispatch(ctx, "upload_files", map[string]any{
 			"tab_id": sess.TabID,
 			"files":  []map[string]any{enc},
-		}, 45*time.Second)
+		}, 60*time.Second)
 		if upErr != nil || !upRes.OK {
-			finalErr = fmt.Errorf("上传参考素材 %s 失败: %v", filepath.Base(refPath), upErr)
+			if upErr != nil {
+				finalErr = fmt.Errorf("上传参考素材 [%d/%d] %s 失败: %w", idx+1, len(req.ReferenceFiles), filepath.Base(refPath), upErr)
+			} else {
+				finalErr = fmt.Errorf("上传参考素材 [%d/%d] %s 失败: %s", idx+1, len(req.ReferenceFiles), filepath.Base(refPath), upRes.Error)
+			}
 			return AgentTaskResult{OK: false, AgentID: req.AgentID, WindowID: sess.WindowID, TabID: sess.TabID, Error: finalErr.Error()}, finalErr
 		}
+		if verified, ok := upRes.Result["verified"].(bool); ok && !verified {
+			finalErr = fmt.Errorf("参考素材 [%d/%d] %s 未在输入框中确认挂载（已中止提交以防无素材空跑扣分）: %v", idx+1, len(req.ReferenceFiles), filepath.Base(refPath), upRes.Result)
+			return AgentTaskResult{OK: false, AgentID: req.AgentID, WindowID: sess.WindowID, TabID: sess.TabID, Error: finalErr.Error()}, finalErr
+		}
+		s.AddLog("info", "agent", "Agent [%s] 已挂载参考素材 [%d/%d]: %s", req.AgentID, idx+1, len(req.ReferenceFiles), filepath.Base(refPath))
 		time.Sleep(1100 * time.Millisecond)
 	}
 
 	// 5. Compile pure-executor prompt & snapshot baseline before clicking send.
 	compiledPrompt := agentpolicy.CompileExecutorPrompt(spec, cfg.AgentDefaults)
+	includeAudio := req.Kind == agentpolicy.TaskAudio
 	subRes, subErr := s.bridgeSrv.Dispatch(ctx, "agent_submit", map[string]any{
 		"tab_id":          sess.TabID,
 		"agent_id":        req.AgentID,
@@ -448,9 +469,14 @@ func (s *Service) RunAgentTask(ctx context.Context, req AgentTaskRequest) (Agent
 		"prompt":          compiledPrompt,
 		"disallow_skills": cfg.AgentDefaults.DisallowSkills,
 		"reuse_session":   reusedSession,
+		"include_audio":   includeAudio,
 	}, 45*time.Second)
 	if subErr != nil || !subRes.OK {
-		finalErr = fmt.Errorf("提交 Agent 任务失败: %v", subErr)
+		if subErr != nil {
+			finalErr = fmt.Errorf("提交 Agent 任务失败: %w", subErr)
+		} else {
+			finalErr = fmt.Errorf("提交 Agent 任务失败: %s", subRes.Error)
+		}
 		return AgentTaskResult{OK: false, AgentID: req.AgentID, WindowID: sess.WindowID, TabID: sess.TabID, Error: finalErr.Error()}, finalErr
 	}
 
@@ -494,7 +520,6 @@ func (s *Service) RunAgentTask(ctx context.Context, req AgentTaskRequest) (Agent
 
 	var newImages, newVideos, newAudios []string
 	var lastReply string
-	var lastReplySig string
 	var creditsAfter *int
 	idleTicks := 0
 	consecutiveFailures := 0
@@ -536,8 +561,9 @@ func (s *Service) RunAgentTask(ctx context.Context, req AgentTaskRequest) (Agent
 		}
 
 		prog, pErr := s.bridgeSrv.Dispatch(ctx, "get_progress", map[string]any{
-			"tab_id":   sess.TabID,
-			"agent_id": req.AgentID,
+			"tab_id":        sess.TabID,
+			"agent_id":      req.AgentID,
+			"include_audio": includeAudio,
 		}, 25*time.Second)
 		if pErr != nil || !prog.OK {
 			switch prog.ErrorCode {
@@ -631,26 +657,36 @@ func (s *Service) RunAgentTask(ctx context.Context, req AgentTaskRequest) (Agent
 			idleTicks = 0
 		}
 
-		// Auto-reject only when the Agent genuinely asks for confirmation or proposes unwanted changes.
-		if cfg.AgentDefaults.AutoRejectSuggestions && autoReplies < cfg.AgentDefaults.MaxAutoReplies {
-			shouldReject := !generating && !agentpolicy.IsFatalAgentError(agentReply) && (needsInput || agentpolicy.ShouldAutoReject(agentReply))
-			if shouldReject {
-				sig := agentReply
-				if len(sig) > 200 {
-					sig = sig[len(sig)-200:]
-				}
-				if sig != lastReplySig {
-					autoReplies++
-					lastReplySig = sig
-					refusal := agentpolicy.DefaultRefusalReply(req.Kind)
-					s.AddLog("warn", "agent", "Agent [%s] 拦截小云雀建议/反问，自动回复拒绝并要求直接执行（第 %d 次）", req.AgentID, autoReplies)
-					_, _ = s.bridgeSrv.Dispatch(ctx, "reply_agent", map[string]any{
-						"tab_id":     sess.TabID,
-						"reply_text": refusal,
-						"click_send": true,
-					}, 30*time.Second)
-					idleTicks = 0
-				}
+		// Two-stage Agent-in-the-loop review: NEVER auto-send reply_agent blindly from script.
+		// If Xiaoyunque appears to pause with a suggestion/question before any credits are spent or media produced,
+		// return NeedsAgentReview=true + AgentReply + SuggestedReply so the host Agent makes the final decision.
+		creditsSpent := creditsBefore != nil && creditsAfter != nil && *creditsAfter < *creditsBefore
+		hasAnyNewMedia := len(curImgs) > 0 || len(curVids) > 0 || len(curAuds) > 0
+		if !creditsSpent && !hasAnyNewMedia && idleTicks >= 3 {
+			shouldPauseForReview := !generating && !agentpolicy.IsFatalAgentError(agentReply) && !agentpolicy.IsCompletionReply(agentReply) && (needsInput || agentpolicy.ShouldAutoReject(agentReply))
+			if shouldPauseForReview && !strings.Contains(agentReply, "按原指令直接执行即可") && !strings.Contains(agentReply, "【直接执行｜") {
+				refusal := agentpolicy.DefaultRefusalReply(req.Kind)
+				s.AddLog("warn", "agent", "Agent [%s] 检测到小云雀疑似暂停反问，已交回宿主 Agent 二次研判（禁止脚本擅自发送回复）", req.AgentID)
+				reviewErr := fmt.Errorf("检测到小云雀疑似暂停反问，已交由宿主 Agent 二次研判，脚本未自动发送回复")
+				finalErr = reviewErr
+				return AgentTaskResult{
+					OK:               false,
+					NeedsAgentReview: true,
+					SuggestedReply:   refusal,
+					AgentID:          req.AgentID,
+					WindowID:         sess.WindowID,
+					TabID:            sess.TabID,
+					ThreadID:         sess.ThreadID,
+					ThreadURL:        sess.ThreadURL,
+					AgentModel:       effectiveAgentModel,
+					ReusedSession:    reusedSession,
+					AutoReplies:      autoReplies,
+					AgentReply:       lastReply,
+					CreditsBefore:    creditsBefore,
+					CreditsAfter:     creditsAfter,
+					ElapsedMs:        time.Since(start).Milliseconds(),
+					Error:            reviewErr.Error(),
+				}, reviewErr
 			}
 		}
 	}
